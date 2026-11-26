@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsDefined,
   IsEnum,
   IsIn,
   IsObject,
@@ -41,7 +42,9 @@ export class WorkflowConditionDto {
   @IsIn(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in'])
   operator: string;
 
+  // Required so the global ValidationPipe whitelist keeps this property.
   @ApiProperty()
+  @IsDefined()
   value: unknown;
 }
 

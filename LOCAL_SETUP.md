@@ -1,52 +1,55 @@
 # Local development setup (disposable data only)
 
-Two projects: this directory is the NestJS backend; `../crm-frontend` is the React/Vite frontend. Both read their own `.env` files. **Never commit or share `.env`.**
+Two separate projects: this directory is the NestJS backend; `../crm-frontend` is the React/Vite frontend. Each reads its own `.env`. **Never commit, print, or share `.env`.** All values below are placeholders — generate your own locally.
+
+## Prerequisites
+
+- Node.js >= 18.17 and npm.
+- PostgreSQL (Docker or a native disposable cluster) and Redis.
+- Redis 6.2+ is recommended; Redis 5 works for local testing but BullMQ logs a version warning.
 
 ## Option A — Docker Compose (preferred when Docker is installed)
 
+From the backend directory:
+
 ```bash
-cp .env.example .env
-# replace every "replace-with-..." placeholder with a locally generated random value
+npm ci
+cp .env.example .env          # replace every "replace-with-..." placeholder locally
 docker compose up -d postgres redis
-docker compose --profile deploy run --rm migrate
+npm run prisma:migrate:deploy
 npm run prisma:seed
 docker compose up -d app worker
 ```
 
-In `../crm-frontend`:
+From `../crm-frontend`:
 
 ```bash
+npm ci
 cp .env.example .env
-npm install
 npm run dev
 ```
 
-- API: `http://localhost:3000/api/v1`
-- Swagger: `http://localhost:3000/api/docs`
-- Health: `http://localhost:3000/api/v1/health`
-- Frontend: `http://localhost:5173`
-
 ## Option B — Native Windows (no Docker)
 
-PostgreSQL 19 is installed at `C:\Program Files\PostgreSQL\19` but its existing cluster requires an unknown password. Create a **separate disposable cluster** instead of reusing it:
+Create a **separate disposable PostgreSQL cluster**; never reuse an existing cluster with unknown credentials:
 
 ```powershell
 $pg = 'C:\Program Files\PostgreSQL\19\bin'
 $data = "$env:TEMP\opencode\crm-phase-n-pgdata"
-& "$pg\initdb.exe" -D $data -U crm --auth=trust --encoding=UTF8
-& "$pg\pg_ctl.exe" -D $data -l "$data\server.log" -o '-p 55432 -h 127.0.0.1' -w start
-& "$pg\createdb.exe" -h 127.0.0.1 -p 55432 -U crm crm_phase_n
+& "$pg\initdb.exe" -D $data -U <local-db-user> --auth=trust --encoding=UTF8
+& "$pg\pg_ctl.exe" -D $data -l "$data\server.log" -o '-p <local-db-port> -h 127.0.0.1' -w start
+& "$pg\createdb.exe" -h 127.0.0.1 -p <local-db-port> -U <local-db-user> <local-db-name>
 ```
 
-Redis can be installed with Chocolatey (`choco install redis-64`) or run from a portable Redis for Windows distribution. Start it on port 6379 with no password for local development only.
+Start Redis locally on your chosen port with no password (local development only). Then create the two `.env` files.
 
-Backend `.env` (placeholders shown — generate real random values locally):
+Backend `.env` (placeholders — generate real random secrets locally, e.g. with `crypto.randomBytes`):
 
 ```dotenv
 NODE_ENV=development
-DATABASE_URL=postgresql://crm:crm_password@127.0.0.1:55432/crm_phase_n?schema=public
+DATABASE_URL=postgresql://<local-db-user>:<local-db-password>@127.0.0.1:<local-db-port>/<local-db-name>?schema=public
 REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
+REDIS_PORT=<local-redis-port>
 REDIS_PASSWORD=
 JWT_ACCESS_SECRET=<locally generated 48-byte hex>
 JWT_REFRESH_SECRET=<different locally generated 48-byte hex>
@@ -54,6 +57,8 @@ WEBHOOK_SIGNING_SECRET=<locally generated hex>
 ENCRYPTION_KEY=<locally generated 32-byte hex>
 FRONTEND_URL=http://localhost:5173,http://localhost:4200
 MAIL_DRIVER=json
+SEED_ADMIN_EMAIL=<disposable local admin email>
+SEED_ADMIN_PASSWORD=<disposable local admin password>
 ```
 
 Frontend `.env`:
@@ -62,20 +67,64 @@ Frontend `.env`:
 VITE_API_BASE_URL=http://localhost:3000/api/v1
 ```
 
-Then, in two separate terminals:
+Install and start (backend in two separate terminals):
 
 ```bash
+npm ci
 npm run prisma:migrate:deploy
 npm run prisma:seed
-npm run start:dev      # terminal 1: HTTP API
-npm run start:worker:dev  # terminal 2: BullMQ worker
+npm run start:dev            # terminal 1: HTTP API
+npm run start:worker:dev     # terminal 2: BullMQ worker
 ```
 
-The frontend dev server runs from `../crm-frontend` with `npm run dev`.
+Frontend:
+
+```bash
+cd ../crm-frontend
+npm ci
+npm run dev
+```
+
+## Verify the environment
+
+- API: `http://localhost:3000/api/v1`
+- Swagger: `http://localhost:3000/api/docs`
+- Health: `http://localhost:3000/api/v1/health` (expect `status: ok`, database and Redis up)
+- Frontend: `http://localhost:5173`
+
+## Tests and live smoke checks
+
+Backend:
+
+```bash
+npm run build
+npm test -- --runInBand
+npx prisma validate
+$env:RUN_E2E='true'                 # PowerShell; use RUN_E2E=true in bash
+$env:DATABASE_URL='<same local connection string as .env>'
+npm run test:e2e                    # E2E is skipped unless RUN_E2E=true
+npm audit --audit-level=moderate    # expected to report deferred advisories
+node scripts/local-tenant-smoke.mjs
+node scripts/local-resource-smoke.mjs
+node scripts/local-workflows-smoke.mjs
+node scripts/local-rbac-smoke.mjs
+node scripts/local-files-webhooks-smoke.mjs
+node scripts/local-phase-p-modules.mjs
+```
+
+Frontend:
+
+```bash
+npm run typecheck
+npm run build
+npm audit --audit-level=moderate
+```
+
+Auth endpoints are throttled (5 requests/minute per IP); the smoke scripts retry on HTTP 429. If a run is interrupted, wait for the window to clear rather than weakening the limiter.
 
 ## Safety rules
 
 - Use only disposable databases and locally generated secrets.
 - Never connect to a production database or send real email/WhatsApp messages.
 - `MAIL_DRIVER=json` keeps SMTP output local.
-- Check `docker compose ps`, `/api/v1/health`, and Swagger before running integration tests.
+- Check `/api/v1/health` and Swagger before running integration tests.

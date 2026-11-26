@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsArray,
   IsBoolean,
+  IsDefined,
   IsEnum,
   IsInt,
   IsObject,
@@ -65,7 +66,9 @@ export class FieldValueDto {
   @IsString()
   fieldId: string;
 
+  // Required so the global ValidationPipe whitelist keeps this property.
   @ApiProperty()
+  @IsDefined()
   value: unknown;
 }
 

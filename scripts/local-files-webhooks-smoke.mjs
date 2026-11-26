@@ -11,15 +11,26 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` :: ${detail}` : ''}`);
   results.push({ name, ok: Boolean(ok) });
 };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function api(p, { method = 'GET', token, body, form } = {}) {
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   if (body) headers['Content-Type'] = 'application/json';
-  const r = await fetch(`${base}${p}`, { method, headers, ...(form ? { body: form } : body ? { body: JSON.stringify(body) } : {}) });
-  let payload = null;
-  try { payload = await r.json(); } catch { /* non-JSON */ }
-  return { status: r.status, data: payload?.data, meta: payload?.meta };
+  for (let attempt = 0; attempt < 45; attempt++) {
+    const r = await fetch(`${base}${p}`, { method, headers, ...(form ? { body: form } : body ? { body: JSON.stringify(body) } : {}) });
+    if (r.status === 429) { await sleep(2000); continue; }
+    let payload = null;
+    try { payload = await r.json(); } catch { /* non-JSON */ }
+    return { status: r.status, data: payload?.data, meta: payload?.meta };
+  }
+  return { status: 429, data: null, meta: null };
 }
-const login = await api('/auth/login', { method: 'POST', body: { email: 'admin@demo.local', password: 'Admin123!' } });
+const login = await api('/auth/login', {
+  method: 'POST',
+  body: {
+    email: process.env.SEED_ADMIN_EMAIL ?? 'admin@demo.local',
+    password: process.env.SEED_ADMIN_PASSWORD ?? 'Admin123!',
+  },
+});
 const token = login.data.accessToken;
 
 // File: valid PDF, download authorization, deletion and storage cleanup.

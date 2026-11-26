@@ -78,7 +78,10 @@
   "overrides": {
     "qs": "6.17.1",
     "file-type": "21.3.2",
-    "multer": "$multer"
+    "multer": "$multer",
+    "body-parser": "1.20.9",
+    "js-yaml": "4.3.2",
+    "lodash": "4.18.1"
   },
   "engines": {
     "node": ">=18.17"

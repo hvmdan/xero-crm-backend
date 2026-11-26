@@ -107,15 +107,19 @@ export class CustomFieldsService {
   async setValues(tenantId: string, actorId: string, dto: SetValuesDto) {
     await this.assertEntity(tenantId, dto.entity, dto.entityId);
     const fieldIds = dto.values.map((value) => value.fieldId);
-    const fields = await this.prisma.customField.findMany({
-      where: { id: { in: fieldIds }, tenantId, entity: dto.entity, isActive: true },
-    });
+    const [fields, requiredFields] = await Promise.all([
+      this.prisma.customField.findMany({
+        where: { id: { in: fieldIds }, tenantId, entity: dto.entity, isActive: true },
+      }),
+      this.prisma.customField.findMany({
+        where: { tenantId, entity: dto.entity, isActive: true, isRequired: true },
+      }),
+    ]);
     if (fields.length !== fieldIds.length) {
       throw new BadRequestException('One or more custom fields are invalid for this entity.');
     }
-    const missingRequired = fields.filter(
-      (field) => field.isRequired && !dto.values.some((value) => value.fieldId === field.id),
-    );
+    // Compare against all active required fields, not just the submitted ones.
+    const missingRequired = requiredFields.filter((field) => !fieldIds.includes(field.id));
     if (missingRequired.length) {
       throw new BadRequestException(`Required fields missing: ${missingRequired.map((f) => f.name).join(', ')}`);
     }
@@ -170,14 +174,18 @@ export class CustomFieldsService {
   }
 
   async tags(tenantId: string, query: PaginationQueryDto) {
+    const where = {
+      tenantId,
+      ...(query.search ? { name: { contains: query.search, mode: 'insensitive' as const } } : {}),
+    };
     const [items, total] = await Promise.all([
       this.prisma.tag.findMany({
-        where: { tenantId },
+        where,
         orderBy: { name: query.sortOrder },
         skip: (query.page - 1) * query.limit,
         take: query.limit,
       }),
-      this.prisma.tag.count({ where: { tenantId } }),
+      this.prisma.tag.count({ where }),
     ]);
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
