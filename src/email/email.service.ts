@@ -38,6 +38,9 @@ export class EmailService {
       host: this.config.get<string>('mail.host'),
       port: this.config.get<number>('mail.port'),
       secure: this.config.get<boolean>('mail.secure'),
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
       auth: this.config.get<string>('mail.user')
         ? {
             user: this.config.get<string>('mail.user'),

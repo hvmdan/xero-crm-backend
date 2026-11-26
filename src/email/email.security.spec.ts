@@ -48,4 +48,25 @@ describe('EmailService tenant-scoped delivery callbacks', () => {
       service.handleDeliveryStatus('t2', 'provider-1', EmailStatus.DELIVERED),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('bounds SMTP socket waits so a provider stall cannot hold a worker indefinitely', () => {
+    config.get.mockImplementation((key: string) => {
+      const values: Record<string, unknown> = {
+        'mail.driver': 'smtp',
+        'app.env': 'development',
+        'mail.host': 'smtp.example.invalid',
+        'mail.port': 587,
+        'mail.secure': false,
+      };
+      return values[key];
+    });
+    const transporter = (service as unknown as { getTransporter: () => { options: Record<string, unknown> } }).getTransporter();
+    expect(transporter.options).toEqual(
+      expect.objectContaining({
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 30_000,
+      }),
+    );
+  });
 });

@@ -28,7 +28,14 @@ services:
     ports:
       - "${REDIS_PORT:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        - CMD-SHELL
+        - >-
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG;
+          else
+            redis-cli ping | grep -q PONG;
+          fi
       interval: 10s
       timeout: 5s
       retries: 5
@@ -45,21 +52,20 @@ services:
     build: .
     command: npx prisma migrate deploy
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://crm:crm_password@postgres:5432/crm?schema=public}
+      DATABASE_URL: postgresql://${DB_USER:-crm}:${DB_PASSWORD:-crm_password}@postgres:5432/${DB_NAME:-crm}?schema=public
     depends_on:
       postgres:
         condition: service_healthy
-    profiles: ["deploy"]
 
   app:
     build: .
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://crm:crm_password@postgres:5432/crm?schema=public}
+      DATABASE_URL: postgresql://${DB_USER:-crm}:${DB_PASSWORD:-crm_password}@postgres:5432/${DB_NAME:-crm}?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      MAIL_HOST: ${MAIL_HOST:-mailhog}
+      MAIL_HOST: mailhog
     ports:
       - "${PORT:-3000}:3000"
     depends_on:
@@ -67,11 +73,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     volumes:
       - ./storage/uploads:/app/storage/uploads
       - ./backups:/app/backups
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/v1/health"]
+      start_period: 40s
 
   worker:
     build: .
@@ -79,18 +88,22 @@ services:
     command: node dist/src/worker.js
     env_file: .env
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://crm:crm_password@postgres:5432/crm?schema=public}
+      DATABASE_URL: postgresql://${DB_USER:-crm}:${DB_PASSWORD:-crm_password}@postgres:5432/${DB_NAME:-crm}?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      MAIL_HOST: ${MAIL_HOST:-mailhog}
+      MAIL_HOST: mailhog
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     volumes:
       - ./storage/uploads:/app/storage/uploads
       - ./backups:/app/backups
+    healthcheck:
+      disable: true
 
 volumes:
   pgdata:

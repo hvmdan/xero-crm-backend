@@ -96,7 +96,7 @@ async function main(): Promise<void> {
   }
 
   // eslint-disable-next-line no-console
-  console.log(`Seed complete. Tenant: ${slug}, admin: ${email}, password: ${password} (change in production).`);
+  console.log(`Seed complete. Tenant: ${slug}, admin: ${email}. Set SEED_ADMIN_PASSWORD explicitly before seeding outside local development.`);
 }
 
 void main()

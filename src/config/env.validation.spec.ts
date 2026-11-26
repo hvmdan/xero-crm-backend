@@ -43,4 +43,30 @@ describe('validateEnvironment (production)', () => {
     });
     expect(() => validateEnvironment()).toThrow(/development database password/);
   });
+
+  it('rejects example secrets from .env.example', () => {
+    Object.assign(process.env, goodValues, {
+      JWT_ACCESS_SECRET: 'replace-with-a-long-random-access-secret',
+    });
+    expect(() => validateEnvironment()).toThrow(/not development or example defaults/);
+  });
+
+  it('rejects mixed-case production values so dev fallbacks stay disabled', () => {
+    Object.assign(process.env, goodValues, { NODE_ENV: 'Production' });
+    expect(() => validateEnvironment()).not.toThrow();
+    Object.assign(process.env, { JWT_ACCESS_SECRET: '' });
+    expect(() => validateEnvironment()).toThrow(/Missing required environment variables/);
+  });
+
+  it('rejects unsupported storage drivers instead of silently storing locally', () => {
+    Object.assign(process.env, goodValues, { STORAGE_DRIVER: 's3' });
+    expect(() => validateEnvironment()).toThrow(/STORAGE_DRIVER/);
+  });
+
+  it('rejects invalid numeric configuration', () => {
+    Object.assign(process.env, goodValues, { PORT: 'not-a-port' });
+    expect(() => validateEnvironment()).toThrow(/PORT must be an integer/);
+    Object.assign(process.env, goodValues, { PORT: '3000', THROTTLE_LIMIT: '0' });
+    expect(() => validateEnvironment()).toThrow(/THROTTLE_LIMIT must be an integer/);
+  });
 });

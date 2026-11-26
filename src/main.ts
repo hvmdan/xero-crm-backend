@@ -6,15 +6,18 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { validateEnvironment } from './config/env.validation';
+import { parseAllowedOrigins } from './common/utils/origins';
+import { registerShutdownSignals } from './common/utils/shutdown';
 
 async function bootstrap(): Promise<void> {
   validateEnvironment();
   const app = await NestFactory.create(AppModule, { bufferLogs: false, rawBody: true });
   const config = app.get(ConfigService);
 
+  const allowedOrigins = parseAllowedOrigins(config.get<string>('app.frontendUrl'));
   app.use(helmet());
   app.enableCors({
-    origin: config.get<string>('app.frontendUrl')?.split(',') ?? false,
+    origin: allowedOrigins.length ? allowedOrigins : false,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-webhook-secret', 'x-api-key'],
@@ -47,6 +50,9 @@ async function bootstrap(): Promise<void> {
 
   const port = config.get<number>('app.port') ?? 3000;
   await app.listen(port, '0.0.0.0');
+  registerShutdownSignals(async () => {
+    await app.close();
+  });
   // eslint-disable-next-line no-console
   console.log(`CRM API listening on http://0.0.0.0:${port}/api/v1 (docs: /api/docs)`);
 }

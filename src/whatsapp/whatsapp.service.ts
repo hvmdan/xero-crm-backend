@@ -153,6 +153,7 @@ export class WhatsAppService {
         `https://graph.facebook.com/${version}/${phoneNumberId}/messages`,
         {
           method: 'POST',
+          signal: AbortSignal.timeout(15_000),
           headers: {
             Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',

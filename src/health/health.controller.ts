@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '@/common/decorators/public.decorator';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -20,9 +20,13 @@ export class HealthController {
       this.prisma.isHealthy(),
       this.redis.isHealthy(),
     ]);
-    const status = database ? 'ok' : 'degraded';
+    if (!database || !cache) {
+      throw new ServiceUnavailableException(
+        `CRM dependencies unavailable: database ${database ? 'up' : 'down'}, redis ${cache ? 'up' : 'down'}.`,
+      );
+    }
     return {
-      status,
+      status: 'ok',
       database: database ? 'up' : 'down',
       redis: cache ? 'up' : 'down',
       uptime: process.uptime(),

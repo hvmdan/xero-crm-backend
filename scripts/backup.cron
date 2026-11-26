@@ -1,9 +1,9 @@
 # Example crontab entry for scheduled PostgreSQL backups.
-# Runs every day at 02:00 using the project's DATABASE_URL and retention settings.
+# Runs every day at 02:00. Export DATABASE_URL from a secret store in the cron
+# environment before installing; never hardcode database credentials here.
 # Install with: crontab scripts/backup.cron
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
-DATABASE_URL=postgresql://crm:crm_password@localhost:5432/crm?schema=public
 DB_BACKUP_DIR=/var/backups/crm
 DB_BACKUP_RETENTION_DAYS=14
 

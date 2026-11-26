@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { Job, Worker } from 'bullmq';
 import { AppModule } from './app.module';
 import { validateEnvironment } from './config/env.validation';
+import { registerShutdownSignals } from './common/utils/shutdown';
 import { QueueService } from './queue/queue.service';
 import { JOBS, QUEUES } from './queue/queue.constants';
 import { EmailService } from './email/email.service';
@@ -58,14 +59,11 @@ async function bootstrapWorker(): Promise<void> {
 
   logger.log(`Worker started with ${workers.length} queues (concurrency ${concurrency}).`);
 
-  const shutdown = async () => {
+  registerShutdownSignals(async () => {
     logger.log('Shutting down workers...');
     await Promise.all(workers.map((worker) => worker.close()));
     await app.close();
-    process.exit(0);
-  };
-  process.on('SIGTERM', () => void shutdown());
-  process.on('SIGINT', () => void shutdown());
+  });
 }
 
 void bootstrapWorker();

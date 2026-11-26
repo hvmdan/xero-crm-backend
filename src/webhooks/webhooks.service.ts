@@ -201,10 +201,19 @@ export class WebhooksService implements OnModuleInit {
       // attempts from the previous failed run.
       data: { status: DeliveryStatus.PENDING, attempts: 0, nextRetryAt: null, error: null },
     });
-    await this.queue.add(QUEUES.WEBHOOKS, JOBS.DELIVER_WEBHOOK, {
-      tenantId,
-      deliveryId: id,
-    } as WebhookJobData);
+    try {
+      await this.queue.add(QUEUES.WEBHOOKS, JOBS.DELIVER_WEBHOOK, {
+        tenantId,
+        deliveryId: id,
+      } as WebhookJobData);
+    } catch (error) {
+      const message = (error as Error).message;
+      await this.prisma.webhookDelivery.update({
+        where: { id },
+        data: { status: DeliveryStatus.FAILED, error: `Retry enqueue failed: ${message}`, nextRetryAt: null },
+      });
+      throw error;
+    }
     await this.audit.record({ tenantId, actorId, action: 'WEBHOOK_DELIVERY', entityType: 'WebhookDelivery', entityId: id });
     return { retried: true };
   }

@@ -113,6 +113,8 @@ node scripts/local-phase-p-modules.mjs
 node scripts/local-phase-r-security.mjs       # 2FA lockout, suspension, tenant rooms, webhooks, email, reports
 node scripts/local-phase-r-frontend-cdp.mjs   # responsive/a11y matrix; needs Chrome and Vite running
 node scripts/local-phase-r-backup-restore.mjs # pg_dump/pg_restore drill; needs native PostgreSQL 19 binaries
+node scripts/phase-s-config-check.mjs         # static Compose/config regression checks
+node scripts/local-phase-s-queue.mjs          # reminders, degraded health (503), shutdown evidence
 ```
 
 Frontend:
@@ -125,7 +127,22 @@ npm audit --audit-level=moderate
 
 Auth endpoints are throttled (5 requests/minute per IP); the smoke scripts retry on HTTP 429. If a run is interrupted, wait for the window to clear rather than weakening the limiter. `local-phase-r-frontend-cdp.mjs` logs in once and reuses the in-memory session, so it does not consume extra login attempts. It expects Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe` and uses a temporary profile and DevTools port 9223. `local-phase-r-backup-restore.mjs` reads `DATABASE_URL` from `.env`, creates a uniquely named disposable database, verifies row counts with `psql`, and drops the restore database afterwards.
 
-Docker CLI is not installed in this environment, so Compose startup could not be verified; the native disposable PostgreSQL cluster on port `55432` and a local Redis on `6379` were used instead. Redis 5 prints a BullMQ version recommendation warning but works for local testing.
+Docker CLI is not installed in this environment, so Compose startup could not be verified; the native disposable PostgreSQL cluster on port `55432` and a local Redis on `6379` were used instead. BullMQ 5 requires Redis 6.2 or newer; the available local build is Redis 5.0.14.1, which prints a version recommendation warning. All queue, webhook, email, report, workflow and reminder checks passed on it, but Redis 6.2+ compatibility remains unverified locally.
+
+When a Docker CLI is available, verify the Compose files with:
+
+```powershell
+Get-Command docker -ErrorAction SilentlyContinue
+docker compose version
+docker compose -f 'C:\Users\BEST BUY COMPUTERS\OneDrive\Pictures\Desktop\web\CRM\docker-compose.yml' config
+docker compose config --services
+docker compose config --format json | Select-String 'DATABASE_URL|MAIL_HOST|healthcheck'
+docker compose --profile dev up -d --build   # includes local MailHog for SMTP checks
+docker compose ps
+docker compose logs --tail=50 migrate app worker
+```
+
+The backend now uses NestJS 11.1.18 (with companion packages aligned); the remaining NestJS 12 migration is documented in `../crm-frontend/AUDIT.md` and was deliberately not applied in this phase.
 
 ## Safety rules
 

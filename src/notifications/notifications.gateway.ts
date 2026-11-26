@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { Server, Socket } from 'socket.io';
 import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '@/prisma/prisma.service';
+import { parseAllowedOrigins } from '@/common/utils/origins';
 
 /**
  * Populated from FRONTEND_URL in the constructor. The decorator is evaluated
@@ -43,10 +44,7 @@ export class NotificationsGateway
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
   ) {
-    allowedOrigins = (this.config.get<string>('app.frontendUrl') ?? '')
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean);
+    allowedOrigins = parseAllowedOrigins(this.config.get<string>('app.frontendUrl'));
     // Revoked/expired sessions must not keep an open socket indefinitely.
     this.revalidationTimer = setInterval(() => void this.revalidateSockets(), 60_000);
     this.revalidationTimer.unref?.();

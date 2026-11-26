@@ -104,4 +104,19 @@ describe('WebhooksService delivery reliability', () => {
       }),
     });
   });
+
+  it('does not leave a manually retried delivery pending when enqueue fails', async () => {
+    queue.add.mockRejectedValueOnce(new Error('redis unavailable'));
+
+    await expect(service.retryDelivery('t1', 'u1', 'd1')).rejects.toThrow(/redis unavailable/);
+
+    expect(prisma.webhookDelivery.update).toHaveBeenCalledWith({
+      where: { id: 'd1' },
+      data: expect.objectContaining({
+        status: DeliveryStatus.FAILED,
+        error: expect.stringMatching(/Retry enqueue failed.*redis unavailable/i),
+        nextRetryAt: null,
+      }),
+    });
+  });
 });
