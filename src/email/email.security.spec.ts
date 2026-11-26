@@ -1,0 +1,51 @@
+import { Test } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
+import { EmailStatus } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '@/prisma/prisma.service';
+import { QueueService } from '@/queue/queue.service';
+import { AuditService } from '@/audit-logs/audit.service';
+import { EmailService } from './email.service';
+
+describe('EmailService tenant-scoped delivery callbacks', () => {
+  let service: EmailService;
+  const prisma = {
+    emailMessage: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findFirst: jest.fn(), update: jest.fn() },
+    emailTemplate: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+  };
+  const queue = { add: jest.fn() };
+  const config = { get: jest.fn().mockReturnValue(undefined) };
+  const audit = { record: jest.fn().mockResolvedValue(undefined) };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module = await Test.createTestingModule({
+      providers: [
+        EmailService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: QueueService, useValue: queue },
+        { provide: ConfigService, useValue: config },
+        { provide: AuditService, useValue: audit },
+      ],
+    }).compile();
+    service = module.get(EmailService);
+  });
+
+  it('scopes status updates to the tenant that owns the message', async () => {
+    await service.handleDeliveryStatus('t1', 'provider-1', EmailStatus.DELIVERED);
+    expect(prisma.emailMessage.updateMany).toHaveBeenCalledWith({
+      where: { tenantId: 't1', providerMessageId: 'provider-1' },
+      data: { status: EmailStatus.DELIVERED },
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 't1', entityType: 'EmailMessage' }),
+    );
+  });
+
+  it('fails loudly when the message does not belong to the tenant', async () => {
+    prisma.emailMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      service.handleDeliveryStatus('t2', 'provider-1', EmailStatus.DELIVERED),
+    ).rejects.toThrow(NotFoundException);
+  });
+});

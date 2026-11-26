@@ -1,0 +1,82 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { memoryStorage } from 'multer';
+import { Response } from 'express';
+import { Permissions } from '@/common/decorators/access.decorator';
+import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { FilesService } from './files.service';
+import { FileQueryDto, UploadFileDto } from './dto/files.dto';
+
+@ApiTags('Files')
+@Controller('files')
+export class FilesController {
+  constructor(
+    private readonly filesService: FilesService,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Post('upload')
+  @Permissions('files:write')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload and associate a validated document' })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: parseInt(process.env.STORAGE_MAX_FILE_SIZE ?? '10485760', 10) },
+    }),
+  )
+  upload(
+    @TenantId() tenantId: string,
+    @CurrentUser('id') actorId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() dto: UploadFileDto,
+  ) {
+    return this.filesService.upload(tenantId, actorId, file, dto);
+  }
+
+  @Get()
+  @Permissions('files:read')
+  findAll(@TenantId() tenantId: string, @Query() query: FileQueryDto) {
+    return this.filesService.findAll(tenantId, query);
+  }
+
+  @Get(':id')
+  @Permissions('files:read')
+  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
+    return this.filesService.findOne(tenantId, id);
+  }
+
+  @Get(':id/download')
+  @Permissions('files:read')
+  @ApiOperation({ summary: 'Download a tenant-scoped document' })
+  async download(
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Res() response: Response,
+  ) {
+    const { document, buffer } = await this.filesService.download(tenantId, id);
+    response.setHeader('Content-Type', document.mimeType);
+    response.setHeader('Content-Disposition', `attachment; filename="${document.originalName.replace(/"/g, '')}"`);
+    response.setHeader('Content-Length', buffer.length);
+    response.send(buffer);
+  }
+
+  @Delete(':id')
+  @Permissions('files:delete')
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
+    return this.filesService.remove(tenantId, actorId, id);
+  }
+}

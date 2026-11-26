@@ -1,0 +1,52 @@
+import { randomBytes } from 'crypto';
+import { writeFileSync } from 'fs';
+
+const hex = (bytes) => randomBytes(bytes).toString('hex');
+const values = {
+  NODE_ENV: 'development',
+  APP_NAME: 'Enterprise CRM',
+  API_PREFIX: 'api/v1',
+  PORT: '3000',
+  FRONTEND_URL: 'http://localhost:5173,http://localhost:4200',
+  JWT_ACCESS_SECRET: hex(48),
+  JWT_REFRESH_SECRET: hex(48),
+  JWT_ACCESS_TTL: '900s',
+  JWT_REFRESH_TTL: '7d',
+  BCRYPT_ROUNDS: '10',
+  WEBHOOK_SIGNING_SECRET: hex(48),
+  ENCRYPTION_KEY: hex(32),
+  DATABASE_URL: 'postgresql://crm:crm_password@127.0.0.1:55432/crm_phase_n?schema=public',
+  DB_BACKUP_DIR: './backups',
+  DB_BACKUP_RETENTION_DAYS: '14',
+  DB_BACKUP_SCHEDULE: '0 2 * * *',
+  REDIS_HOST: '127.0.0.1',
+  REDIS_PORT: '6379',
+  REDIS_PASSWORD: '',
+  REDIS_DB: '0',
+  REDIS_TLS: 'false',
+  THROTTLE_TTL: '60',
+  THROTTLE_LIMIT: '100',
+  MAIL_DRIVER: 'json',
+  MAIL_HOST: 'localhost',
+  MAIL_PORT: '1025',
+  MAIL_SECURE: 'false',
+  MAIL_USER: '',
+  MAIL_PASSWORD: '',
+  MAIL_FROM: 'CRM <no-reply@crm.local>',
+  WHATSAPP_ACCESS_TOKEN: '',
+  WHATSAPP_PHONE_NUMBER_ID: '',
+  WHATSAPP_VERIFY_TOKEN: 'local-verify-token',
+  WHATSAPP_APP_SECRET: '',
+  WHATSAPP_API_VERSION: 'v19.0',
+  STORAGE_DRIVER: 'local',
+  STORAGE_LOCAL_PATH: './storage/uploads',
+  STORAGE_MAX_FILE_SIZE: '10485760',
+  AI_ENABLED: 'false',
+  AI_PROVIDER: 'openai',
+  AI_API_KEY: '',
+  AI_MODEL: 'gpt-4o-mini',
+  WORKER_CONCURRENCY: '10',
+};
+const body = Object.entries(values).map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
+writeFileSync(new URL('../.env', import.meta.url), body, { mode: 0o600 });
+console.log('backend .env created (secrets not printed)');

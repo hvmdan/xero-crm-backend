@@ -1,0 +1,77 @@
+import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsObject, IsOptional, IsString } from 'class-validator';
+import { Permissions } from '@/common/decorators/access.decorator';
+import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AiService } from './ai.service';
+
+class ConfigureAiDto {
+  @IsString() provider: string;
+  @IsOptional() @IsString() model?: string;
+  @IsOptional() @IsString() apiKey?: string;
+  @IsOptional() @IsBoolean() isEnabled?: boolean;
+  @IsOptional() @IsObject() config?: Record<string, unknown>;
+}
+
+@ApiTags('AI Readiness')
+@Controller('ai')
+export class AiController {
+  constructor(private readonly aiService: AiService) {}
+
+  @Get('status')
+  @Permissions('ai:read')
+  @ApiOperation({ summary: 'Report that only AI interfaces exist (no inference implemented)' })
+  status() {
+    return this.aiService.status();
+  }
+
+  @Get('config')
+  @Permissions('ai:read')
+  config(@TenantId() tenantId: string) {
+    return this.aiService.configs(tenantId);
+  }
+
+  @Put('config')
+  @Permissions('ai:write')
+  configure(
+    @TenantId() tenantId: string,
+    @CurrentUser('id') actorId: string,
+    @Body() dto: ConfigureAiDto,
+  ) {
+    return this.aiService.configure(tenantId, actorId, dto);
+  }
+
+  @Post('score-lead/:leadId')
+  @Permissions('ai:write')
+  @ApiOperation({ summary: 'NOT IMPLEMENTED — returns HTTP 501' })
+  scoreLead(
+    @TenantId() tenantId: string,
+    @CurrentUser('id') actorId: string,
+    @Param('leadId') leadId: string,
+  ) {
+    return this.aiService.scoreLead(tenantId, actorId, leadId);
+  }
+
+  @Post('summarize/:customerId')
+  @Permissions('ai:write')
+  @ApiOperation({ summary: 'NOT IMPLEMENTED — returns HTTP 501' })
+  summarize(
+    @TenantId() tenantId: string,
+    @CurrentUser('id') actorId: string,
+    @Param('customerId') customerId: string,
+  ) {
+    return this.aiService.summarize(tenantId, actorId, customerId);
+  }
+
+  @Post('recommend/:entityType/:entityId')
+  @Permissions('ai:write')
+  @ApiOperation({ summary: 'NOT IMPLEMENTED — returns HTTP 501' })
+  recommend(
+    @TenantId() tenantId: string,
+    @CurrentUser('id') actorId: string,
+    @Param('entityType') entityType: string,
+    @Param('entityId') entityId: string,
+  ) {
+    return this.aiService.recommend(tenantId, actorId, entityType, entityId);
+  }
+}
