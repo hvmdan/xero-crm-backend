@@ -32,6 +32,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         id: payload.sub,
         tenantId: payload.tid,
         status: 'ACTIVE',
+        tenant: { status: { in: ['TRIAL', 'ACTIVE'] } },
         sessions: {
           some: {
             id: payload.jti,

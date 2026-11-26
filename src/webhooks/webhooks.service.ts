@@ -146,10 +146,22 @@ export class WebhooksService implements OnModuleInit {
           status: DeliveryStatus.PENDING,
         },
       });
-      await this.queue.add(QUEUES.WEBHOOKS, JOBS.DELIVER_WEBHOOK, {
-        tenantId,
-        deliveryId: delivery.id,
-      } as WebhookJobData);
+      try {
+        await this.queue.add(QUEUES.WEBHOOKS, JOBS.DELIVER_WEBHOOK, {
+          tenantId,
+          deliveryId: delivery.id,
+        } as WebhookJobData);
+      } catch (error) {
+        // A delivery record stuck in PENDING would never be attempted or
+        // visible as a failure, so record the enqueue error explicitly.
+        await this.prisma.webhookDelivery.update({
+          where: { id: delivery.id },
+          data: {
+            status: DeliveryStatus.FAILED,
+            error: `Could not enqueue delivery: ${(error as Error).message}`.slice(0, 1000),
+          },
+        });
+      }
     }
     return webhooks.length;
   }
@@ -185,7 +197,9 @@ export class WebhooksService implements OnModuleInit {
     }
     await this.prisma.webhookDelivery.update({
       where: { id },
-      data: { status: DeliveryStatus.PENDING, nextRetryAt: null, error: null },
+      // A manual retry grants a fresh retry budget instead of inheriting the
+      // attempts from the previous failed run.
+      data: { status: DeliveryStatus.PENDING, attempts: 0, nextRetryAt: null, error: null },
     });
     await this.queue.add(QUEUES.WEBHOOKS, JOBS.DELIVER_WEBHOOK, {
       tenantId,
@@ -199,9 +213,25 @@ export class WebhooksService implements OnModuleInit {
   async processDelivery(job: Job<WebhookJobData>): Promise<void> {
     const { tenantId, deliveryId } = job.data;
     const delivery = await this.prisma.webhookDelivery.findFirst({ where: { id: deliveryId, tenantId } });
-    if (!delivery || delivery.status === DeliveryStatus.SUCCESS) return;
+    if (
+      !delivery ||
+      (delivery.status !== DeliveryStatus.PENDING && delivery.status !== DeliveryStatus.RETRYING)
+    ) {
+      return;
+    }
     const webhook = await this.prisma.webhook.findFirst({ where: { id: delivery.webhookId, tenantId } });
     if (!webhook) throw new Error('Webhook no longer exists.');
+    if (webhook.status !== 'ACTIVE') {
+      await this.prisma.webhookDelivery.update({
+        where: { id: deliveryId },
+        data: {
+          status: DeliveryStatus.FAILED,
+          error: 'Webhook subscription is inactive.',
+          nextRetryAt: null,
+        },
+      });
+      return;
+    }
 
     const rawBody = JSON.stringify({
       id: delivery.id,
@@ -253,7 +283,9 @@ export class WebhooksService implements OnModuleInit {
           status: failed ? DeliveryStatus.FAILED : DeliveryStatus.RETRYING,
           attempts,
           error: err.message.slice(0, 1000),
-          nextRetryAt: failed ? null : new Date(Date.now() + 5000 * 2 ** attempts),
+          // Align the informational retry time with BullMQ's exponential
+          // backoff (5s, 10s, 20s, 40s) for the next attempt.
+          nextRetryAt: failed ? null : new Date(Date.now() + 5000 * 2 ** (attempts - 1)),
         },
       });
       throw err;
@@ -271,14 +303,21 @@ export class WebhooksService implements OnModuleInit {
     event: string,
     payload: unknown,
   ) {
-    const subscription = await this.prisma.webhook.findFirst({
+    const subscriptions = await this.prisma.webhook.findMany({
       where: { tenantId, status: 'ACTIVE', events: { has: event } },
       select: { id: true, secret: true },
     });
-    if (!subscription) {
+    if (!subscriptions.length) {
       throw new NotFoundException('No active webhook subscription is registered for this event.');
     }
-    if (!signature || !safeEqual(signature, signPayload(rawBody, subscription.secret))) {
+    // A tenant may subscribe more than one endpoint to the same event. Accept
+    // the payload when any active subscription's secret signed it.
+    const validSignature =
+      Boolean(signature) &&
+      subscriptions.some((subscription) =>
+        safeEqual(signature as string, signPayload(rawBody, subscription.secret)),
+      );
+    if (!validSignature) {
       throw new BadRequestException('Invalid webhook signature.');
     }
 

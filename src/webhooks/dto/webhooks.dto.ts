@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
+  ArrayMinSize,
   IsArray,
   IsEnum,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -17,18 +19,24 @@ export class CreateWebhookDto {
   name: string;
 
   @ApiProperty({ example: 'https://example.com/crm-webhook' })
-  @IsString()
+  @IsUrl(
+    { protocols: ['http', 'https'], require_protocol: true, disallow_auth: true },
+    { message: 'url must be an http(s) URL without embedded credentials.' },
+  )
   url: string;
 
   @ApiProperty({ type: [String], example: ['lead.created', 'deal.won'] })
   @IsArray()
+  @ArrayMinSize(1)
   @IsString({ each: true })
+  @MaxLength(120, { each: true })
   events: string[];
 
   @ApiPropertyOptional({ description: 'Optional signing secret (>=32 chars); generated when omitted.' })
   @IsOptional()
   @IsString()
   @MinLength(32)
+  @MaxLength(256)
   secret?: string;
 }
 

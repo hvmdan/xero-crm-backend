@@ -3,6 +3,7 @@ import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
+import { authenticator } from 'otplib';
 import { AuthService } from './auth.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { EmailService } from '@/email/email.service';
@@ -32,6 +33,7 @@ describe('AuthService security hardening', () => {
     failedLoginAttempts: 0,
     lockedUntil: null,
     createdAt: new Date(),
+    tenant: { status: 'ACTIVE' },
   };
 
   const prisma = {
@@ -109,6 +111,48 @@ describe('AuthService security hardening', () => {
       ],
     }).compile();
     service = module.get(AuthService);
+  });
+
+  it('rejects login when the tenant is suspended', async () => {
+    prisma.user.findFirst.mockResolvedValue({
+      ...baseUser,
+      tenant: { status: 'SUSPENDED' },
+    });
+    await expect(
+      service.login({ email: 'a@b.com', password: 'Str0ngPass!' }),
+    ).rejects.toThrow(/tenant is not active/i);
+  });
+
+  it('counts a failed second factor toward the account lockout', async () => {
+    prisma.user.findFirst.mockResolvedValue({
+      ...baseUser,
+      twoFactorEnabled: true,
+      twoFactorSecret: 'JBSWY3DPEHPK3PXP',
+    });
+    const verify = jest.spyOn(authenticator, 'verify').mockReturnValue(false);
+    await expect(
+      service.login({ email: 'a@b.com', password: 'Str0ngPass!', totpCode: '000000' }),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ failedLoginAttempts: 1 }),
+      }),
+    );
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'LOGIN_FAILED',
+        changes: { reason: 'invalid-second-factor' },
+      }),
+    );
+    verify.mockRestore();
+  });
+
+  it('refuses to replace the secret of an already enabled 2FA setup', async () => {
+    prisma.user.findFirst.mockResolvedValue({ ...baseUser, twoFactorEnabled: true });
+    await expect(service.enableTwoFactor('t1', 'u1')).rejects.toThrow(
+      /already enabled/i,
+    );
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
   it('requires tenantSlug when the same email exists in multiple tenants', async () => {

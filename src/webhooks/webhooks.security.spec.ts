@@ -11,7 +11,7 @@ describe('WebhooksService inbound authentication', () => {
   let service: WebhooksService;
   const storedSecret = 'a-very-long-server-side-signing-secret';
   const prisma = {
-    webhook: { findFirst: jest.fn() },
+    webhook: { findFirst: jest.fn(), findMany: jest.fn() },
     workflow: { findMany: jest.fn() },
     workflowExecution: { create: jest.fn() },
     auditLog: { create: jest.fn() },
@@ -23,6 +23,7 @@ describe('WebhooksService inbound authentication', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma.webhook.findFirst.mockResolvedValue({ id: 'w1', secret: storedSecret });
+    prisma.webhook.findMany.mockResolvedValue([{ id: 'w1', secret: storedSecret }]);
     prisma.workflow.findMany.mockResolvedValue([{ id: 'wf1' }]);
     prisma.workflowExecution.create.mockResolvedValue({ id: 'exec1' });
     const module = await Test.createTestingModule({
@@ -38,7 +39,7 @@ describe('WebhooksService inbound authentication', () => {
   });
 
   it('rejects when the tenant has no active subscription for the event', async () => {
-    prisma.webhook.findFirst.mockResolvedValueOnce(null);
+    prisma.webhook.findMany.mockResolvedValueOnce([]);
     await expect(service.receiveInbound('t1', 'sig', '{}', 'lead.created', {})).rejects.toThrow(
       NotFoundException,
     );
@@ -51,6 +52,19 @@ describe('WebhooksService inbound authentication', () => {
       service.receiveInbound('t1', attackerSignature, body, 'lead.created', { hello: 'world' }),
     ).rejects.toThrow(BadRequestException);
     expect(prisma.workflowExecution.create).not.toHaveBeenCalled();
+  });
+
+  it('accepts a signature from any active subscription for the same event', async () => {
+    const secondSecret = 'a-different-subscription-signing-secret';
+    prisma.webhook.findMany.mockResolvedValue([
+      { id: 'w1', secret: 'first-secret-that-does-not-match-the-signature' },
+      { id: 'w2', secret: secondSecret },
+    ]);
+    const body = '{"hello":"world"}';
+    const signature = signPayload(body, secondSecret);
+    await expect(
+      service.receiveInbound('t1', signature, body, 'lead.created', { hello: 'world' }),
+    ).resolves.toMatchObject({ received: true });
   });
 
   it('accepts a valid signature using the tenant stored secret and processes the event', async () => {

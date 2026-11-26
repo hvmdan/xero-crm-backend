@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@prisma/client';
+import { Document, Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
@@ -53,23 +53,30 @@ export class FilesService {
       originalname: `upload${extensionForMime(detectedMime)}`,
     };
     const stored = await this.storage.save(tenantId, safeFile);
-    const document = await this.prisma.document.create({
-      data: {
-        tenantId,
-        name: file.originalname,
-        originalName: file.originalname,
-        mimeType: detectedMime,
-        size: stored.size,
-        storageKey: stored.storageKey,
-        storageProvider: this.config.get<string>('storage.driver') ?? 'local',
-        checksum: stored.checksum,
-        uploadedById: actorId,
-        customerId: dto.entityType === 'customer' ? dto.entityId : null,
-        contactId: dto.entityType === 'contact' ? dto.entityId : null,
-        leadId: dto.entityType === 'lead' ? dto.entityId : null,
-        dealId: dto.entityType === 'deal' ? dto.entityId : null,
-      },
-    });
+    let document: Document;
+    try {
+      document = await this.prisma.document.create({
+        data: {
+          tenantId,
+          name: file.originalname,
+          originalName: file.originalname,
+          mimeType: detectedMime,
+          size: stored.size,
+          storageKey: stored.storageKey,
+          storageProvider: this.config.get<string>('storage.driver') ?? 'local',
+          checksum: stored.checksum,
+          uploadedById: actorId,
+          customerId: dto.entityType === 'customer' ? dto.entityId : null,
+          contactId: dto.entityType === 'contact' ? dto.entityId : null,
+          leadId: dto.entityType === 'lead' ? dto.entityId : null,
+          dealId: dto.entityType === 'deal' ? dto.entityId : null,
+        },
+      });
+    } catch (error) {
+      // Do not leave an unreferenced blob behind when metadata persistence fails.
+      await this.storage.delete(stored.storageKey);
+      throw error;
+    }
     await this.audit.record({ tenantId, actorId, action: 'CREATE', entityType: 'Document', entityId: document.id });
     return document;
   }
@@ -107,8 +114,10 @@ export class FilesService {
 
   async remove(tenantId: string, actorId: string, id: string) {
     const document = await this.findOne(tenantId, id);
-    await this.storage.delete(document.storageKey);
+    // Remove metadata first: a failed database delete must not leave a live
+    // record pointing at a blob that no longer exists.
     await this.prisma.document.delete({ where: { id } });
+    await this.storage.delete(document.storageKey);
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Document', entityId: id });
     return { deleted: true };
   }

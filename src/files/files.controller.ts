@@ -18,6 +18,7 @@ import { Response } from 'express';
 import { Permissions } from '@/common/decorators/access.decorator';
 import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { FilesService } from './files.service';
+import { buildContentDisposition } from './content-disposition';
 import { FileQueryDto, UploadFileDto } from './dto/files.dto';
 
 @ApiTags('Files')
@@ -69,7 +70,7 @@ export class FilesController {
   ) {
     const { document, buffer } = await this.filesService.download(tenantId, id);
     response.setHeader('Content-Type', document.mimeType);
-    response.setHeader('Content-Disposition', `attachment; filename="${document.originalName.replace(/"/g, '')}"`);
+    response.setHeader('Content-Disposition', buildContentDisposition(document.originalName));
     response.setHeader('Content-Length', buffer.length);
     response.send(buffer);
   }

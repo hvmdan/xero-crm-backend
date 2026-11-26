@@ -75,7 +75,7 @@ export class NotificationsGateway
       client.data.sessionId = payload.jti;
       client.data.token = token;
       client.join(`tenant:${payload.tid}`);
-      client.join(`user:${payload.sub}`);
+      client.join(`tenant:${payload.tid}:user:${payload.sub}`);
     } catch (error) {
       this.logger.warn(`Socket rejected: ${(error as Error).message}`);
       client.disconnect(true);
@@ -93,6 +93,7 @@ export class NotificationsGateway
         tenantId,
         status: 'ACTIVE',
         emailVerifiedAt: { not: null },
+        tenant: { status: { in: ['TRIAL', 'ACTIVE'] } },
         sessions: {
           some: { id: sessionId, revokedAt: null, expiresAt: { gt: new Date() } },
         },
@@ -124,7 +125,9 @@ export class NotificationsGateway
   }
 
   sendToUser(tenantId: string, userId: string, event: string, payload: unknown): void {
-    this.server?.to(`tenant:${tenantId}`).to(`user:${userId}`).emit(event, payload);
+    // Socket.IO chains rooms as a union, so joining tenant + user rooms would
+    // broadcast private notifications to every socket in the tenant.
+    this.server?.to(`tenant:${tenantId}:user:${userId}`).emit(event, payload);
   }
 
   broadcast(tenantId: string, event: string, payload: unknown): void {

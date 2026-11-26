@@ -4,6 +4,12 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult, PaginationQueryDto } from '@/common/dto/pagination.dto';
 import { CreateCustomFieldDto, CreateTagDto, CustomFieldQueryDto, SetValuesDto, UpdateCustomFieldDto, UpdateSettingsDto, UpdateTagDto } from './dto/custom-fields.dto';
+import {
+  isMissingCustomFieldValue,
+  normalizeCustomFieldDefault,
+  normalizeCustomFieldOptions,
+  normalizeCustomFieldValue,
+} from './custom-field-validation';
 
 @Injectable()
 export class CustomFieldsService {
@@ -40,6 +46,11 @@ export class CustomFieldsService {
       where: { tenantId, entity: dto.entity, name: dto.name },
     });
     if (exists) throw new BadRequestException('A field with this name already exists for the entity.');
+    const options = normalizeCustomFieldOptions(dto.type, dto.options, dto.label);
+    const defaultValue = normalizeCustomFieldDefault(
+      { label: dto.label, type: dto.type, options },
+      dto.defaultValue,
+    );
     const field = await this.prisma.customField.create({
       data: {
         tenantId,
@@ -48,8 +59,9 @@ export class CustomFieldsService {
         label: dto.label,
         type: dto.type,
         isRequired: dto.isRequired ?? false,
-        options: (dto.options ?? []) as Prisma.InputJsonValue,
-        defaultValue: (dto.defaultValue ?? null) as Prisma.InputJsonValue,
+        options: options as unknown as Prisma.InputJsonValue,
+        defaultValue:
+          defaultValue === null ? Prisma.DbNull : (defaultValue as Prisma.InputJsonValue),
         position: dto.position ?? 0,
       },
     });
@@ -60,15 +72,67 @@ export class CustomFieldsService {
   async updateField(tenantId: string, actorId: string, id: string, dto: UpdateCustomFieldDto) {
     const field = await this.prisma.customField.findFirst({ where: { id, tenantId } });
     if (!field) throw new NotFoundException('Custom field not found.');
+    if (dto.entity && dto.entity !== field.entity) {
+      throw new BadRequestException('A custom field cannot be moved to a different entity.');
+    }
+
+    let name = field.name;
+    if (dto.name && dto.name !== field.name) {
+      const conflict = await this.prisma.customField.findFirst({
+        where: { tenantId, entity: field.entity, name: dto.name, id: { not: id } },
+      });
+      if (conflict) throw new BadRequestException('A field with this name already exists for the entity.');
+      name = dto.name;
+    }
+
+    const nextType = dto.type ?? field.type;
+    const definitionChanged = dto.type !== undefined || dto.options !== undefined;
+    const options = definitionChanged
+      ? normalizeCustomFieldOptions(nextType, dto.options ?? field.options, dto.label ?? field.label)
+      : (field.options as unknown);
+
+    if (definitionChanged) {
+      // Existing values must remain representable under the new type/options.
+      const storedValues = await this.prisma.customFieldValue.findMany({
+        where: { tenantId, fieldId: id },
+        select: { value: true },
+      });
+      for (const stored of storedValues) {
+        normalizeCustomFieldValue(
+          { label: field.label, type: nextType, options, isRequired: false },
+          stored.value,
+        );
+      }
+    }
+
+    const defaultValue =
+      dto.defaultValue !== undefined
+        ? normalizeCustomFieldDefault(
+            { label: dto.label ?? field.label, type: nextType, options },
+            dto.defaultValue,
+          )
+        : undefined;
+
     const updated = await this.prisma.customField.update({
       where: { id },
       data: {
+        name,
         label: dto.label,
         type: dto.type,
         isRequired: dto.isRequired,
         isActive: dto.isActive,
         position: dto.position,
-        options: dto.options ? (dto.options as Prisma.InputJsonValue) : undefined,
+        ...(definitionChanged
+          ? { options: options as unknown as Prisma.InputJsonValue }
+          : {}),
+        ...(defaultValue !== undefined
+          ? {
+              defaultValue:
+                defaultValue === null
+                  ? Prisma.DbNull
+                  : (defaultValue as Prisma.InputJsonValue),
+            }
+          : {}),
       },
     });
     await this.audit.record({ tenantId, actorId, action: 'UPDATE', entityType: 'CustomField', entityId: id });
@@ -107,6 +171,9 @@ export class CustomFieldsService {
   async setValues(tenantId: string, actorId: string, dto: SetValuesDto) {
     await this.assertEntity(tenantId, dto.entity, dto.entityId);
     const fieldIds = dto.values.map((value) => value.fieldId);
+    if (new Set(fieldIds).size !== fieldIds.length) {
+      throw new BadRequestException('Each custom field may only be submitted once.');
+    }
     const [fields, requiredFields] = await Promise.all([
       this.prisma.customField.findMany({
         where: { id: { in: fieldIds }, tenantId, entity: dto.entity, isActive: true },
@@ -118,8 +185,41 @@ export class CustomFieldsService {
     if (fields.length !== fieldIds.length) {
       throw new BadRequestException('One or more custom fields are invalid for this entity.');
     }
-    // Compare against all active required fields, not just the submitted ones.
-    const missingRequired = requiredFields.filter((field) => !fieldIds.includes(field.id));
+
+    // Validate and normalize every submitted value before writing anything.
+    const fieldsById = new Map(fields.map((field) => [field.id, field]));
+    const normalizedValues = new Map<string, unknown>();
+    for (const submitted of dto.values) {
+      const field = fieldsById.get(submitted.fieldId);
+      if (!field) throw new BadRequestException('One or more custom fields are invalid for this entity.');
+      normalizedValues.set(
+        submitted.fieldId,
+        normalizeCustomFieldValue(field, submitted.value),
+      );
+    }
+
+    // Required fields may already hold a non-empty value, so an update does not
+    // have to resend every required field.
+    const existingRequired = requiredFields.length
+      ? await this.prisma.customFieldValue.findMany({
+          where: {
+            tenantId,
+            entity: dto.entity,
+            entityId: dto.entityId,
+            fieldId: { in: requiredFields.map((field) => field.id) },
+          },
+          select: { fieldId: true, value: true },
+        })
+      : [];
+    const satisfied = new Set(
+      existingRequired
+        .filter((value) => !isMissingCustomFieldValue(value.value))
+        .map((value) => value.fieldId),
+    );
+    for (const fieldId of fieldIds) {
+      if (!isMissingCustomFieldValue(normalizedValues.get(fieldId))) satisfied.add(fieldId);
+    }
+    const missingRequired = requiredFields.filter((field) => !satisfied.has(field.id));
     if (missingRequired.length) {
       throw new BadRequestException(`Required fields missing: ${missingRequired.map((f) => f.name).join(', ')}`);
     }
@@ -132,29 +232,34 @@ export class CustomFieldsService {
       TASK: 'taskId',
     }[dto.entity];
 
-    await this.prisma.$transaction(
-      dto.values.map((value) =>
-        this.prisma.customFieldValue.upsert({
-          where: {
-            tenantId_fieldId_entity_entityId: {
+    if (dto.values.length) {
+      await this.prisma.$transaction(
+        dto.values.map((value) => {
+          const normalized = normalizedValues.get(value.fieldId);
+          const jsonValue =
+            normalized === null ? Prisma.JsonNull : (normalized as Prisma.InputJsonValue);
+          return this.prisma.customFieldValue.upsert({
+            where: {
+              tenantId_fieldId_entity_entityId: {
+                tenantId,
+                fieldId: value.fieldId,
+                entity: dto.entity,
+                entityId: dto.entityId,
+              },
+            },
+            update: { value: jsonValue },
+            create: {
               tenantId,
               fieldId: value.fieldId,
               entity: dto.entity,
               entityId: dto.entityId,
+              value: jsonValue,
+              [relationKey]: dto.entityId,
             },
-          },
-          update: { value: value.value as Prisma.InputJsonValue },
-          create: {
-            tenantId,
-            fieldId: value.fieldId,
-            entity: dto.entity,
-            entityId: dto.entityId,
-            value: value.value as Prisma.InputJsonValue,
-            [relationKey]: dto.entityId,
-          },
+          });
         }),
-      ),
-    );
+      );
+    }
     await this.audit.record({
       tenantId,
       actorId,

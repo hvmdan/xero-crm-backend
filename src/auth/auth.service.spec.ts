@@ -69,6 +69,7 @@ describe('AuthService', () => {
       passwordHash: await bcrypt.hash('Correct123', 4),
       failedLoginAttempts: 0,
       twoFactorEnabled: false,
+      tenant: { status: 'ACTIVE' },
     });
     await expect(service.login({ email: 'a@b.com', password: 'Wrong123' })).rejects.toThrow(
       UnauthorizedException,

@@ -110,6 +110,9 @@ node scripts/local-workflows-smoke.mjs
 node scripts/local-rbac-smoke.mjs
 node scripts/local-files-webhooks-smoke.mjs
 node scripts/local-phase-p-modules.mjs
+node scripts/local-phase-r-security.mjs       # 2FA lockout, suspension, tenant rooms, webhooks, email, reports
+node scripts/local-phase-r-frontend-cdp.mjs   # responsive/a11y matrix; needs Chrome and Vite running
+node scripts/local-phase-r-backup-restore.mjs # pg_dump/pg_restore drill; needs native PostgreSQL 19 binaries
 ```
 
 Frontend:
@@ -120,7 +123,9 @@ npm run build
 npm audit --audit-level=moderate
 ```
 
-Auth endpoints are throttled (5 requests/minute per IP); the smoke scripts retry on HTTP 429. If a run is interrupted, wait for the window to clear rather than weakening the limiter.
+Auth endpoints are throttled (5 requests/minute per IP); the smoke scripts retry on HTTP 429. If a run is interrupted, wait for the window to clear rather than weakening the limiter. `local-phase-r-frontend-cdp.mjs` logs in once and reuses the in-memory session, so it does not consume extra login attempts. It expects Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe` and uses a temporary profile and DevTools port 9223. `local-phase-r-backup-restore.mjs` reads `DATABASE_URL` from `.env`, creates a uniquely named disposable database, verifies row counts with `psql`, and drops the restore database afterwards.
+
+Docker CLI is not installed in this environment, so Compose startup could not be verified; the native disposable PostgreSQL cluster on port `55432` and a local Redis on `6379` were used instead. Redis 5 prints a BullMQ version recommendation warning but works for local testing.
 
 ## Safety rules
 

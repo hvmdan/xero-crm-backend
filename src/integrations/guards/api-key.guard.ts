@@ -32,8 +32,11 @@ export class ApiKeyGuard implements CanActivate {
     const raw = request.headers['x-api-key'] as string | undefined;
     if (!raw) throw new UnauthorizedException('An API key is required.');
 
-    const apiKey = await this.prisma.apiKey.findUnique({
-      where: { keyHash: hashToken(raw) },
+    const apiKey = await this.prisma.apiKey.findFirst({
+      where: {
+        keyHash: hashToken(raw),
+        tenant: { status: { in: ['TRIAL', 'ACTIVE'] } },
+      },
     });
     if (
       !apiKey ||

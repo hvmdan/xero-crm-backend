@@ -253,6 +253,35 @@ export class AuthService {
     return this.issueTokens(result.user.id, result.tenant.id, ip, userAgent);
   }
 
+  /** Shared lockout bookkeeping for password and second-factor failures. */
+  private async recordFailedLogin(
+    user: { id: string; tenantId: string; failedLoginAttempts: number },
+    ip: string | undefined,
+    userAgent: string | undefined,
+    reason: 'invalid-password' | 'invalid-second-factor',
+  ): Promise<void> {
+    const attempts = user.failedLoginAttempts + 1;
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginAttempts: attempts,
+        ...(attempts >= MAX_LOGIN_ATTEMPTS
+          ? { lockedUntil: new Date(Date.now() + LOCK_DURATION_MINUTES * 60 * 1000) }
+          : {}),
+      },
+    });
+    await this.audit.record({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      action: 'LOGIN_FAILED',
+      entityType: 'User',
+      entityId: user.id,
+      ip,
+      userAgent,
+      changes: { reason },
+    });
+  }
+
   async login(dto: LoginDto, ip?: string, userAgent?: string): Promise<AuthResult | { requiresTwoFactor: true; message: string }> {
     const email = dto.email.toLowerCase();
     if (!dto.tenantSlug) {
@@ -267,6 +296,9 @@ export class AuthService {
     }
     const user = await this.prisma.user.findFirst({ where, include: { tenant: true } });
     if (!user) throw new UnauthorizedException('Invalid email or password.');
+    if (!user.tenant || !['TRIAL', 'ACTIVE'].includes(user.tenant.status)) {
+      throw new UnauthorizedException('Tenant is not active.');
+    }
 
     const now = new Date();
     if (user.lockedUntil && user.lockedUntil <= now) {
@@ -284,25 +316,7 @@ export class AuthService {
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!valid) {
-      const attempts = user.failedLoginAttempts + 1;
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: attempts,
-          ...(attempts >= MAX_LOGIN_ATTEMPTS
-            ? { lockedUntil: new Date(Date.now() + LOCK_DURATION_MINUTES * 60 * 1000) }
-            : {}),
-        },
-      });
-      await this.audit.record({
-        tenantId: user.tenantId,
-        actorId: user.id,
-        action: 'LOGIN_FAILED',
-        entityType: 'User',
-        entityId: user.id,
-        ip,
-        userAgent,
-      });
+      await this.recordFailedLogin(user, ip, userAgent, 'invalid-password');
       throw new UnauthorizedException('Invalid email or password.');
     }
 
@@ -314,16 +328,7 @@ export class AuthService {
         secondFactorValid = authenticator.verify({ token: dto.totpCode, secret: user.twoFactorSecret });
       }
       if (!secondFactorValid) {
-        await this.audit.record({
-          tenantId: user.tenantId,
-          actorId: user.id,
-          action: 'LOGIN_FAILED',
-          entityType: 'User',
-          entityId: user.id,
-          ip,
-          userAgent,
-          changes: { reason: 'invalid-second-factor' },
-        });
+        await this.recordFailedLogin(user, ip, userAgent, 'invalid-second-factor');
         throw new UnauthorizedException('A valid two-factor code or recovery code is required.');
       }
     }
@@ -442,7 +447,11 @@ export class AuthService {
     if (stored.expiresAt <= new Date()) throw new UnauthorizedException('Refresh token has expired.');
 
     const user = await this.prisma.user.findFirst({
-      where: { id: payload.sub, tenantId: payload.tid },
+      where: {
+        id: payload.sub,
+        tenantId: payload.tid,
+        tenant: { status: { in: ['TRIAL', 'ACTIVE'] } },
+      },
     });
     if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException('Account is not active.');
 
@@ -708,9 +717,13 @@ export class AuthService {
 
   /** Step 1: generate and store a TOTP secret (not enabled until verified). */
   async enableTwoFactor(tenantId: string, userId: string) {
+    const user = await this.prisma.user.findFirst({ where: { id: userId, tenantId } });
+    if (!user) throw new UnauthorizedException('User not found.');
+    if (user.twoFactorEnabled) {
+      throw new BadRequestException('Two-factor authentication is already enabled.');
+    }
     const secret = authenticator.generateSecret();
     await this.prisma.user.update({ where: { id: userId }, data: { twoFactorSecret: secret } });
-    const user = await this.prisma.user.findFirstOrThrow({ where: { id: userId, tenantId } });
     const uri = authenticator.keyuri(user.email, this.config.get<string>('app.name') ?? 'CRM', secret);
     await this.audit.record({
       tenantId,
