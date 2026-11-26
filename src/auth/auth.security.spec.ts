@@ -70,7 +70,9 @@ describe('AuthService security hardening', () => {
       createMany: jest.fn().mockResolvedValue({ count: 8 }),
     },
     $transaction: jest.fn(async (arg: unknown) =>
-      typeof arg === 'function' ? (arg as (tx: unknown) => Promise<unknown>)(prisma) : arg,
+      typeof arg === 'function'
+        ? (arg as (tx: unknown) => Promise<unknown>)(prisma)
+        : Promise.all(arg as Promise<unknown>[]),
     ),
   };
   const config = {

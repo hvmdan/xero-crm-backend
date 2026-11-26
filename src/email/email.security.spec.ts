@@ -10,8 +10,9 @@ import { EmailService } from './email.service';
 describe('EmailService tenant-scoped delivery callbacks', () => {
   let service: EmailService;
   const prisma = {
-    emailMessage: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findFirst: jest.fn(), update: jest.fn() },
+    emailMessage: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
     emailTemplate: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    customer: { findFirst: jest.fn() },
   };
   const queue = { add: jest.fn() };
   const config = { get: jest.fn().mockReturnValue(undefined) };
@@ -47,6 +48,31 @@ describe('EmailService tenant-scoped delivery callbacks', () => {
     await expect(
       service.handleDeliveryStatus('t2', 'provider-1', EmailStatus.DELIVERED),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('stores the owning customer on the message for the customer timeline', async () => {
+    prisma.customer.findFirst.mockResolvedValueOnce({ id: 'c1' });
+    prisma.emailMessage.create.mockResolvedValueOnce({ id: 'm1', status: EmailStatus.QUEUED });
+
+    await service.enqueue('t1', {
+      to: 'client@example.invalid',
+      subject: 'Follow-up',
+      customerId: 'c1',
+    });
+
+    expect(prisma.customer.findFirst).toHaveBeenCalledWith({ where: { id: 'c1', tenantId: 't1' } });
+    expect(prisma.emailMessage.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        metadata: expect.objectContaining({ customerId: 'c1' }),
+      }),
+    });
+  });
+
+  it('rejects a customer from another tenant', async () => {
+    prisma.customer.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.enqueue('t1', { to: 'client@example.invalid', subject: 'Follow-up', customerId: 'foreign' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('bounds SMTP socket waits so a provider stall cannot hold a worker indefinitely', () => {

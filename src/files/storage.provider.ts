@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -51,7 +51,10 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   async delete(storageKey: string): Promise<void> {
-    await fs.unlink(this.resolveSafe(storageKey)).catch(() => undefined);
+    await fs.unlink(this.resolveSafe(storageKey)).catch((error: Error) => {
+      // Metadata is already gone; log the orphan so reconciliation can find it.
+      new Logger(LocalStorageProvider.name).warn(`Could not remove file blob ${storageKey}: ${error.message}`);
+    });
   }
 }
 

@@ -14,13 +14,27 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: false, rawBody: true });
   const config = app.get(ConfigService);
 
+  const trustProxy = (config.get<string>('app.trustProxy') ?? 'false').trim();
+  if (trustProxy !== 'false') {
+    const parsed = trustProxy === 'true' ? 1 : /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy.split(',').map((value) => value.trim());
+    (app.getHttpAdapter().getInstance() as unknown as { set: (name: string, value: unknown) => void }).set('trust proxy', parsed);
+  }
+
   const allowedOrigins = parseAllowedOrigins(config.get<string>('app.frontendUrl'));
   app.use(helmet());
   app.enableCors({
     origin: allowedOrigins.length ? allowedOrigins : false,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-webhook-secret', 'x-api-key'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-webhook-secret',
+      'x-webhook-signature',
+      'x-webhook-id',
+      'x-webhook-timestamp',
+      'x-api-key',
+    ],
   });
 
   app.setGlobalPrefix(config.get<string>('app.apiPrefix') ?? 'api/v1');

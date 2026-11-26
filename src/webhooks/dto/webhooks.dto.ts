@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 import { DeliveryStatus, WebhookStatus } from '@prisma/client';
 import { PaginationQueryDto } from '@/common/dto/pagination.dto';
+import { IsPublicWebhookUrl } from './webhook-url.validator';
 
 export class CreateWebhookDto {
   @ApiProperty()
@@ -23,6 +24,7 @@ export class CreateWebhookDto {
     { protocols: ['http', 'https'], require_protocol: true, disallow_auth: true },
     { message: 'url must be an http(s) URL without embedded credentials.' },
   )
+  @IsPublicWebhookUrl()
   url: string;
 
   @ApiProperty({ type: [String], example: ['lead.created', 'deal.won'] })

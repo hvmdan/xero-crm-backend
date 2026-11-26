@@ -8,6 +8,10 @@ describe('HealthController readiness', () => {
       { isHealthy: jest.fn().mockResolvedValue(redis) } as never,
     );
 
+  it('reports process liveness without checking dependencies', () => {
+    expect(controller(false, false).live().status).toBe('alive');
+  });
+
   it('returns ok only when both dependencies are up', async () => {
     const result = await controller(true, true).check();
     expect(result.status).toBe('ok');

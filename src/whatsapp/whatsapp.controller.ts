@@ -56,14 +56,15 @@ export class WhatsAppController {
   @Public()
   @Post('webhook')
   @ApiOperation({ summary: 'Inbound messages and delivery receipts' })
-  webhook(
+  async webhook(
     @Body() body: Record<string, unknown>,
     @Headers('x-hub-signature-256') signature: string,
     @Req() request: Request & { rawBody?: Buffer },
   ) {
-    this.whatsappService.verifySignature(
+    await this.whatsappService.verifyInboundSignature(
       request.rawBody ?? Buffer.from(JSON.stringify(body)),
       signature,
+      body,
     );
     return this.whatsappService.handleWebhook(body);
   }

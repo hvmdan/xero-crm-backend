@@ -79,14 +79,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     error: string;
   } {
     switch (exception.code) {
-      case 'P2002': {
-        const target = (exception.meta?.target as string[] | undefined)?.join(', ') ?? 'field';
+      case 'P2002':
         return {
           status: HttpStatus.CONFLICT,
-          message: `A record with this ${target} already exists.`,
+          message: 'A record with these details already exists.',
           error: 'Conflict',
         };
-      }
       case 'P2025':
         return { status: HttpStatus.NOT_FOUND, message: 'Record not found.', error: 'NotFound' };
       case 'P2003':

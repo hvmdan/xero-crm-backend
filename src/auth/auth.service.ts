@@ -506,7 +506,7 @@ export class AuthService {
     refreshToken?: string,
   ): Promise<{ loggedOut: true }> {
     const now = new Date();
-    const operations: Promise<unknown>[] = [];
+    const operations: Prisma.PrismaPromise<unknown>[] = [];
     if (sessionId) {
       operations.push(
         this.prisma.session.updateMany({
@@ -538,7 +538,7 @@ export class AuthService {
         // An invalid refresh token needs no revocation; the current session is still revoked.
       }
     }
-    await Promise.all(operations);
+    await this.prisma.$transaction(operations);
     await this.audit.record({
       tenantId,
       actorId: userId,

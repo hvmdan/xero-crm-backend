@@ -30,6 +30,10 @@ describe('AllExceptionsFilter', () => {
     filter.catch(error, h);
     const status = (h.switchToHttp().getResponse() as { status: jest.Mock }).status;
     expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    const response = status.mock.results[0].value as { json: jest.Mock };
+    const body = response.json.mock.calls[0][0] as { message: string; details?: unknown };
+    expect(body.message).not.toMatch(/tenantId|email/);
+    expect(body.details).toBeUndefined();
   });
 
   it('maps Prisma not-found errors to 404', () => {

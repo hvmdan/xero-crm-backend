@@ -9,6 +9,8 @@ export default () => {
       port: parseInt(process.env.PORT ?? '3000', 10),
       apiPrefix: process.env.API_PREFIX ?? 'api/v1',
       frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:4200',
+      // Explicit proxy trust; never inferred from forwarded headers.
+      trustProxy: process.env.TRUST_PROXY ?? 'false',
     },
     auth: {
       // Development-only fallbacks. validateEnvironment() rejects these in production.
@@ -37,6 +39,7 @@ export default () => {
     throttle: {
       ttl: parseInt(process.env.THROTTLE_TTL ?? '60', 10) * 1000,
       limit: parseInt(process.env.THROTTLE_LIMIT ?? '100', 10),
+      storage: process.env.THROTTLE_STORAGE === 'redis' ? 'redis' : 'memory',
     },
     mail: {
       driver: process.env.MAIL_DRIVER ?? 'smtp',

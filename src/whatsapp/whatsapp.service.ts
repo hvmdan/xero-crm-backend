@@ -2,12 +2,12 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { ConfigService } from '@nestjs/config';
 import { createHmac } from 'crypto';
 import { Job } from 'bullmq';
-import { Prisma, WhatsAppDirection, WhatsAppStatus } from '@prisma/client';
+import { IntegrationProvider, Prisma, WhatsAppDirection, WhatsAppStatus } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { QueueService } from '@/queue/queue.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
-import { safeEqual } from '@/common/utils/crypto.util';
+import { decrypt, safeEqual } from '@/common/utils/crypto.util';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { SendWhatsAppDto, WhatsAppQueryDto } from './dto/whatsapp.dto';
 
@@ -130,6 +130,33 @@ export class WhatsAppService {
     };
   }
 
+  /** Resolves the tenant's own encrypted credentials before falling back to global env config. */
+  private async tenantCredentials(tenantId: string): Promise<{ token?: string; phoneNumberId?: string; appSecret?: string }> {
+    const integration = await this.prisma.integration.findFirst({
+      where: { tenantId, provider: IntegrationProvider.WHATSAPP_CLOUD, status: 'ACTIVE' },
+      select: { credentials: true, config: true },
+    });
+    if (!integration?.credentials) return {};
+    try {
+      const parsed = JSON.parse(
+        decrypt(integration.credentials, this.config.get<string>('auth.encryptionKey') ?? ''),
+      ) as Record<string, unknown>;
+      const config = (integration.config ?? {}) as Record<string, unknown>;
+      return {
+        token: typeof parsed.accessToken === 'string' ? parsed.accessToken : undefined,
+        phoneNumberId:
+          typeof parsed.phoneNumberId === 'string'
+            ? parsed.phoneNumberId
+            : typeof config.phoneNumberId === 'string'
+              ? config.phoneNumberId
+              : undefined,
+        appSecret: typeof parsed.appSecret === 'string' ? parsed.appSecret : undefined,
+      };
+    } catch {
+      throw new BadRequestException('Stored WhatsApp credentials could not be read.');
+    }
+  }
+
   /** BullMQ worker handler. Fails loudly when the provider is not configured. */
   async processSend(job: Job<WhatsAppJobData>): Promise<void> {
     const { tenantId, messageId } = job.data;
@@ -137,8 +164,9 @@ export class WhatsAppService {
     if (!message) return;
     if (message.status === WhatsAppStatus.SENT || message.status === WhatsAppStatus.DELIVERED) return;
 
-    const token = this.config.get<string>('whatsapp.accessToken');
-    const phoneNumberId = this.config.get<string>('whatsapp.phoneNumberId');
+    const credentials = await this.tenantCredentials(tenantId);
+    const token = credentials.token ?? this.config.get<string>('whatsapp.accessToken');
+    const phoneNumberId = credentials.phoneNumberId ?? this.config.get<string>('whatsapp.phoneNumberId');
     if (!token || !phoneNumberId) {
       await this.prisma.whatsAppMessage.update({
         where: { id: messageId },
@@ -192,11 +220,10 @@ export class WhatsAppService {
     }
   }
 
-  /** Handles inbound messages and delivery receipts from Meta. Tenant is resolved by phone number id. */
-  async handleWebhook(body: Record<string, unknown>): Promise<{ received: true }> {
+  /** Resolves a webhook to exactly one tenant without ever picking arbitrarily. */
+  private async resolveWebhookTenant(body: Record<string, unknown>): Promise<string | undefined> {
     const entry = (body.entry as Record<string, unknown>[] | undefined)?.[0];
-    if (!entry) return { received: true };
-    const changes = (entry.changes as Record<string, unknown>[] | undefined) ?? [];
+    if (!entry) return undefined;
     const phoneNumberId = String(
       (entry as { id?: string }).id ?? this.config.get<string>('whatsapp.phoneNumberId') ?? '',
     );
@@ -207,22 +234,44 @@ export class WhatsAppService {
       },
       select: { tenantId: true },
     });
-    let tenantId: string | undefined;
-    if (integrations.length === 1) {
-      tenantId = integrations[0].tenantId;
-    } else if (integrations.length === 0) {
+    if (integrations.length === 1) return integrations[0].tenantId;
+    if (integrations.length === 0) {
       // Deterministic single-tenant fallback only: the configured phone number
       // must match and exactly one tenant may exist. Never pick arbitrarily.
       const configuredId = this.config.get<string>('whatsapp.phoneNumberId') ?? '';
       const tenantCount = await this.prisma.tenant.count();
       if (tenantCount === 1 && phoneNumberId && phoneNumberId === configuredId) {
-        tenantId = (await this.prisma.tenant.findFirst({ select: { id: true } }))?.id;
+        return (await this.prisma.tenant.findFirst({ select: { id: true } }))?.id;
       }
     }
-    if (!tenantId) {
-      this.logger.warn(`Ignoring WhatsApp webhook for unresolvable phone number id: ${phoneNumberId}`);
-      return { received: true };
+    this.logger.warn(`Ignoring WhatsApp webhook for unresolvable phone number id: ${phoneNumberId}`);
+    return undefined;
+  }
+
+  /** Verifies with the global secret or the resolved tenant's own app secret. */
+  async verifyInboundSignature(rawBody: Buffer | string, signature: string | undefined, body: Record<string, unknown>): Promise<void> {
+    const secrets = [this.config.get<string>('whatsapp.appSecret') ?? ''];
+    const tenantId = await this.resolveWebhookTenant(body);
+    if (tenantId) {
+      try {
+        const credentials = await this.tenantCredentials(tenantId);
+        if (credentials.appSecret) secrets.push(credentials.appSecret);
+      } catch {
+        // Keep the global secret path available if stored credentials are unusable.
+      }
     }
+    if (!signature || !secrets.some((secret) => secret && safeEqual(signature, `sha256=${createHmac('sha256', secret).update(rawBody).digest('hex')}`))) {
+      throw new BadRequestException('Invalid webhook signature.');
+    }
+  }
+
+  /** Handles inbound messages and delivery receipts from Meta. Tenant is resolved by phone number id. */
+  async handleWebhook(body: Record<string, unknown>): Promise<{ received: true }> {
+    const entry = (body.entry as Record<string, unknown>[] | undefined)?.[0];
+    if (!entry) return { received: true };
+    const changes = (entry.changes as Record<string, unknown>[] | undefined) ?? [];
+    const tenantId = await this.resolveWebhookTenant(body);
+    if (!tenantId) return { received: true };
 
     for (const change of changes) {
       const value = (change.value ?? {}) as Record<string, unknown>;

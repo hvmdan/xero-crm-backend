@@ -57,6 +57,11 @@ export class EmailService {
     dto: SendEmailDto,
     createdById?: string,
   ): Promise<{ id: string; status: EmailStatus }> {
+    if (dto.customerId) {
+      const customer = await this.prisma.customer.findFirst({ where: { id: dto.customerId, tenantId } });
+      if (!customer) throw new NotFoundException('Customer is invalid.');
+    }
+
     let html = dto.html;
     let subject = dto.subject;
 
@@ -80,7 +85,9 @@ export class EmailService {
         text: dto.text,
         templateId: dto.templateSlug ? dto.templateSlug : null,
         status: EmailStatus.QUEUED,
-        metadata: dto.metadata as Prisma.InputJsonValue,
+        metadata: dto.customerId
+          ? ({ items: dto.metadata ?? [], customerId: dto.customerId } as Prisma.InputJsonValue)
+          : (dto.metadata as Prisma.InputJsonValue),
         createdById,
       },
     });

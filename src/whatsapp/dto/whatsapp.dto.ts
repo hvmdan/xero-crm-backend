@@ -35,9 +35,10 @@ export class WhatsAppQueryDto extends PaginationQueryDto {
 }
 
 export class WhatsAppStatusDto {
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  providerMessageId: string;
+  providerMessageId?: string;
 
   @ApiProperty()
   @IsString()

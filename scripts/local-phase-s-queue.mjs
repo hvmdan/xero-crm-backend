@@ -14,7 +14,7 @@ const check = (name, ok, detail = '') => {
 };
 
 async function api(path, { method = 'GET', token, body } = {}) {
-  for (let attempt = 0; attempt < 20; attempt++) {
+  for (let attempt = 0; attempt < 50; attempt++) {
     const response = await fetch(`${base}${path}`, {
       method,
       headers: {

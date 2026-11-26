@@ -39,6 +39,11 @@ export class SendEmailDto {
   @IsOptional()
   templateSlug?: string;
 
+  @ApiPropertyOptional({ description: 'Links the message to a customer so it appears in their history.' })
+  @IsOptional()
+  @IsString()
+  customerId?: string;
+
   @ApiPropertyOptional({ description: 'Variables for template interpolation.' })
   @IsObject()
   @IsOptional()

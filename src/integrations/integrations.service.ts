@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiKeyStatus, IntegrationStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -145,8 +145,29 @@ export class IntegrationsService {
     return key;
   }
 
+  /** An API key must never grant more access than the person creating it has. */
+  private async assertScopesAllowed(tenantId: string, actorId: string, scopes: string[]): Promise<void> {
+    if (!scopes.length) throw new ForbiddenException('An API key needs at least one scope.');
+    const user = await this.prisma.user.findFirst({
+      where: { id: actorId, tenantId },
+      include: { roles: { include: { permissions: true } } },
+    });
+    const held = new Set(user?.roles.flatMap((role) => role.permissions.map((permission) => permission.name)) ?? []);
+    const escalation = scopes.filter(
+      (scope) =>
+        scope !== '*' &&
+        scope !== '*:*' &&
+        !held.has(scope) &&
+        !held.has(`${scope.split(':')[0]}:*`),
+    );
+    if (escalation.length || (!user?.roles.some((role) => role.name === 'ADMIN') && scopes.some((s) => s === '*' || s === '*:*'))) {
+      throw new ForbiddenException('API key scopes cannot exceed your own permissions.');
+    }
+  }
+
   /** Returns the plaintext key once; only its hash is persisted. */
   async createApiKey(tenantId: string, actorId: string, dto: CreateApiKeyDto) {
+    await this.assertScopesAllowed(tenantId, actorId, dto.scopes);
     const { key, prefix, hash } = generateApiKey();
     const apiKey = await this.prisma.apiKey.create({
       data: {
@@ -168,7 +189,7 @@ export class IntegrationsService {
   async revokeApiKey(tenantId: string, actorId: string, id: string) {
     const apiKey = await this.prisma.apiKey.findFirst({ where: { id, tenantId } });
     if (!apiKey) throw new NotFoundException('API key not found.');
-    await this.prisma.apiKey.update({ where: { id }, data: { status: ApiKeyStatus.REVOKED } });
+    await this.prisma.apiKey.update({ where: { id, tenantId }, data: { status: ApiKeyStatus.REVOKED } });
     await this.audit.record({ tenantId, actorId, action: 'UPDATE', entityType: 'ApiKey', entityId: id, changes: { status: 'REVOKED' } });
     return { revoked: true };
   }

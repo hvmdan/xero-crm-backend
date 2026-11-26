@@ -4,6 +4,7 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Job } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { DeliveryStatus, Prisma } from '@prisma/client';
@@ -11,14 +12,23 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { EventBusService, DomainEvent } from '@/common/events/event-bus.service';
 import { QueueService } from '@/queue/queue.service';
+import { RedisService } from '@/redis/redis.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { randomToken, safeEqual, signPayload } from '@/common/utils/crypto.util';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { postWebhook } from '@/common/utils/network';
 import { CreateWebhookDto, DeliveryQueryDto, UpdateWebhookDto, WebhookQueryDto } from './dto/webhooks.dto';
+import { openWebhookSecret, sealWebhookSecret } from './webhook-secret';
 
 export interface WebhookJobData {
   tenantId: string;
   deliveryId: string;
+}
+
+/** Optional replay-protection headers. Both are required when either is supplied. */
+export interface InboundReplayHeaders {
+  id?: string;
+  timestamp?: string;
 }
 
 @Injectable()
@@ -28,7 +38,13 @@ export class WebhooksService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly events: EventBusService,
     private readonly queue: QueueService,
+    private readonly config: ConfigService,
+    private readonly redis: RedisService,
   ) {}
+
+  private get encryptionKey(): string {
+    return this.config.get<string>('auth.encryptionKey') ?? '';
+  }
 
   onModuleInit(): void {
     this.events.onAny((event: DomainEvent) => {
@@ -96,7 +112,7 @@ export class WebhooksService implements OnModuleInit {
         name: dto.name,
         url: dto.url,
         events: dto.events,
-        secret,
+        secret: sealWebhookSecret(secret, this.encryptionKey),
         createdById: actorId,
       },
       select: {
@@ -111,7 +127,8 @@ export class WebhooksService implements OnModuleInit {
       },
     });
     await this.audit.record({ tenantId, actorId, action: 'CREATE', entityType: 'Webhook', entityId: webhook.id });
-    return webhook; // secret is returned once, on creation only
+    // The plaintext secret is returned once; storage holds only a sealed copy.
+    return { ...webhook, secret };
   }
 
   async update(tenantId: string, actorId: string, id: string, dto: UpdateWebhookDto) {
@@ -123,7 +140,7 @@ export class WebhooksService implements OnModuleInit {
         url: dto.url,
         events: dto.events,
         status: dto.status,
-        ...(dto.secret ? { secret: dto.secret } : {}),
+        ...(dto.secret ? { secret: sealWebhookSecret(dto.secret, this.encryptionKey) } : {}),
       },
       select: { id: true, name: true, url: true, events: true, status: true, updatedAt: true },
     });
@@ -248,27 +265,31 @@ export class WebhooksService implements OnModuleInit {
       createdAt: delivery.createdAt.toISOString(),
       data: delivery.payload,
     });
-    const signature = signPayload(rawBody, webhook.secret);
+    const signature = signPayload(rawBody, openWebhookSecret(webhook.secret, this.encryptionKey));
 
     try {
-      const response = await fetch(webhook.url, {
-        method: 'POST',
+      // Redirects are deliberately not followed: each destination must be
+      // validated and DNS is pinned at connect time to prevent rebinding.
+      const response = await postWebhook(webhook.url, {
+        body: rawBody,
         headers: {
           'Content-Type': 'application/json',
           'X-CRM-Signature': signature,
           'X-CRM-Event': delivery.event,
           'X-CRM-Delivery': delivery.id,
         },
-        body: rawBody,
-        signal: AbortSignal.timeout(10000),
+        allowPrivate: process.env.WEBHOOK_ALLOW_PRIVATE_HOSTS === 'true',
+        timeoutMs: 10_000,
       });
-      if (!response.ok) throw new Error(`Endpoint returned ${response.status}`);
+      if (response.status < 200 || response.status >= 300) {
+        throw new Error(`Endpoint returned ${response.status}`);
+      }
       await this.prisma.webhookDelivery.update({
         where: { id: deliveryId },
         data: {
           status: DeliveryStatus.SUCCESS,
           responseCode: response.status,
-          responseBody: (await response.text()).slice(0, 2000),
+          responseBody: response.body.slice(0, 2000),
           deliveredAt: new Date(),
           attempts: { increment: 1 },
           nextRetryAt: null,
@@ -311,7 +332,21 @@ export class WebhooksService implements OnModuleInit {
     rawBody: string,
     event: string,
     payload: unknown,
+    replay?: InboundReplayHeaders,
   ) {
+    const replayEnabled = Boolean(replay?.id || replay?.timestamp);
+    if (replayEnabled && (!replay?.id || !replay?.timestamp)) {
+      throw new BadRequestException('Both replay headers must be supplied together.');
+    }
+    let signedBody = rawBody;
+    if (replayEnabled) {
+      const timestamp = Number(replay?.timestamp);
+      if (!Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 300_000) {
+        throw new BadRequestException('Webhook timestamp is missing or outside the five-minute window.');
+      }
+      signedBody = `${replay?.timestamp}.${replay?.id}.${rawBody}`;
+    }
+
     const subscriptions = await this.prisma.webhook.findMany({
       where: { tenantId, status: 'ACTIVE', events: { has: event } },
       select: { id: true, secret: true },
@@ -324,10 +359,21 @@ export class WebhooksService implements OnModuleInit {
     const validSignature =
       Boolean(signature) &&
       subscriptions.some((subscription) =>
-        safeEqual(signature as string, signPayload(rawBody, subscription.secret)),
+        safeEqual(
+          signature as string,
+          signPayload(signedBody, openWebhookSecret(subscription.secret, this.encryptionKey)),
+        ),
       );
     if (!validSignature) {
       throw new BadRequestException('Invalid webhook signature.');
+    }
+
+    if (replayEnabled) {
+      const key = `webhook:inbound:${tenantId}:${event}:${replay?.id}`;
+      const claimed = await this.redis.getClient().set(key, '1', 'EX', 300, 'NX');
+      if (claimed !== 'OK') {
+        return { received: true, event, id: '', workflowsTriggered: 0, duplicate: true };
+      }
     }
 
     const eventId = randomUUID();

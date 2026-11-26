@@ -82,6 +82,8 @@ export class WebhooksController {
     @TenantId() tenantId: string,
     @Param('event') event: string,
     @Headers('x-webhook-signature') signature: string,
+    @Headers('x-webhook-id') eventId: string | undefined,
+    @Headers('x-webhook-timestamp') timestamp: string | undefined,
     @Body() body: unknown,
     @Req() request: Request & { rawBody?: Buffer },
   ) {
@@ -92,6 +94,7 @@ export class WebhooksController {
       raw.toString('utf8'),
       event,
       body,
+      eventId || timestamp ? { id: eventId, timestamp } : undefined,
     );
   }
 }

@@ -1,3 +1,5 @@
+import { Logger } from '@nestjs/common';
+
 type ShutdownHandler = () => void | Promise<void>;
 
 /**
@@ -12,7 +14,9 @@ export function registerShutdownSignals(close: ShutdownHandler): () => void {
     closing = true;
     void Promise.resolve()
       .then(close)
-      .catch(() => undefined);
+      .catch((error: Error) =>
+        new Logger('Shutdown').error(`Error while closing resources: ${error.message}`),
+      );
   };
   process.on('SIGTERM', handler);
   process.on('SIGINT', handler);

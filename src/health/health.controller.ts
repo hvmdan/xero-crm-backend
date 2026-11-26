@@ -13,8 +13,15 @@ export class HealthController {
   ) {}
 
   @Public()
+  @Get('live')
+  @ApiOperation({ summary: 'Process liveness probe; does not depend on database or Redis' })
+  live() {
+    return { status: 'alive', uptime: process.uptime(), timestamp: new Date().toISOString() };
+  }
+
+  @Public()
   @Get()
-  @ApiOperation({ summary: 'Liveness/readiness probe including DB and Redis checks' })
+  @ApiOperation({ summary: 'Readiness probe including DB and Redis checks' })
   async check() {
     const [database, cache] = await Promise.all([
       this.prisma.isHealthy(),

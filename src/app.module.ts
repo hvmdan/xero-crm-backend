@@ -39,15 +39,20 @@ import { EmailVerificationGuard } from './common/guards/email-verification.guard
 import { RbacGuard } from './common/guards/rbac.guard';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration], envFilePath: ['.env', '.env.local'] }),
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => [
-        { ttl: config.get<number>('throttle.ttl') ?? 60000, limit: config.get<number>('throttle.limit') ?? 100 },
+      inject: [ConfigService, RedisThrottlerStorage],
+      useFactory: (config: ConfigService, storage: RedisThrottlerStorage) => [
+        {
+          ttl: config.get<number>('throttle.ttl') ?? 60000,
+          limit: config.get<number>('throttle.limit') ?? 100,
+          ...(config.get<string>('throttle.storage') === 'redis' ? { storage } : {}),
+        },
       ],
     }),
     PrismaModule,

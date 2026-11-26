@@ -48,6 +48,14 @@ function validateProviderSelection(): void {
   if (!['smtp', 'json'].includes(mailDriver)) {
     throw new Error(`MAIL_DRIVER "${mailDriver}" must be "smtp" or "json".`);
   }
+  const throttleStorage = (process.env.THROTTLE_STORAGE ?? 'memory').trim().toLowerCase();
+  if (!['memory', 'redis'].includes(throttleStorage)) {
+    throw new Error(`THROTTLE_STORAGE "${throttleStorage}" must be "memory" or "redis".`);
+  }
+  const trustProxy = (process.env.TRUST_PROXY ?? 'false').trim();
+  if (!/^(false|true|\d+|[0-9a-fA-F.:,/]+)$/.test(trustProxy)) {
+    throw new Error('TRUST_PROXY must be false, true, a hop count or a comma-separated proxy list.');
+  }
 }
 
 export function validateEnvironment(): void {
