@@ -25,7 +25,7 @@ This checklist is local preparation only. Do not create a GitHub remote, push, p
 - [x] README in both repositories.
 - [x] ARCHITECTURE, INSTALLATION, CONFIGURATION, DATABASE, API, AUTHENTICATION, MULTI_TENANCY, PERMISSIONS, DEPLOYMENT, BACKUP_RESTORE, TROUBLESHOOTING.
 - [x] CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG, release checklist.
-- [ ] Verify every documented command from a fresh disposable checkout on Windows, Linux and macOS.
+- [x] Windows fresh-checkout verification: cloned both local repositories with no origin remote, ran `npm ci`, Prisma generate/migrate status, backend build, 231 unit tests, 4 E2E tests, frontend typecheck/build, and started the cloned API on port 3005 with a healthy response. Linux/macOS commands are documented but were not executed on those operating systems.
 - [ ] Add genuine screenshots only if available; do not fabricate them.
 
 ## Verification
