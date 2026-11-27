@@ -3,6 +3,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { CreateNoteDto, NoteQueryDto, UpdateNoteDto } from './dto/notes.dto';
 
 @Injectable()
@@ -12,8 +15,9 @@ export class NotesService {
     private readonly audit: AuditService,
   ) {}
 
-  async findAll(tenantId: string, query: NoteQueryDto) {
+  async findAll(tenantId: string, query: NoteQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.NoteWhereInput = { tenantId };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer', 'lead', 'deal'], 'authorId'));
     if (query.customerId) where.customerId = query.customerId;
     if (query.leadId) where.leadId = query.leadId;
     if (query.dealId) where.dealId = query.dealId;
@@ -30,8 +34,8 @@ export class NotesService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
-    const note = await this.prisma.note.findFirst({ where: { id, tenantId } });
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
+    const note = await this.prisma.note.findFirst({ where: { id, tenantId, ...(relatedVisibilityWhere(user, ['customer', 'lead', 'deal'], 'authorId') as Prisma.NoteWhereInput) } });
     if (!note) throw new NotFoundException('Note not found.');
     return note;
   }

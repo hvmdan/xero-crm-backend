@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { LeadsService } from './leads.service';
 import {
   AssignLeadDto,
@@ -29,22 +29,22 @@ export class LeadsController {
   @Get()
   @Permissions('leads:read')
   @ApiOperation({ summary: 'List leads with search, filters, sorting and pagination' })
-  findAll(@TenantId() tenantId: string, @Query() query: LeadQueryDto) {
-    return this.leadsService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: LeadQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.leadsService.findAll(tenantId, query, user);
   }
 
   @Get(':id')
   @Permissions('leads:read')
   @ApiOperation({ summary: 'Get a lead including recent score history' })
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.leadsService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.leadsService.findOne(tenantId, id, user);
   }
 
   @Get(':id/scores')
   @Permissions('leads:read')
   @ApiOperation({ summary: 'Get lead score history' })
-  scores(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.leadsService.scoreHistory(tenantId, id);
+  scores(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.leadsService.scoreHistory(tenantId, id, user);
   }
 
   @Post()
@@ -61,8 +61,9 @@ export class LeadsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: UpdateLeadDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.leadsService.update(tenantId, actorId, id, dto);
+    return this.leadsService.update(tenantId, actorId, id, dto, user);
   }
 
   @Patch(':id/assign')
@@ -72,14 +73,15 @@ export class LeadsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: AssignLeadDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.leadsService.assign(tenantId, actorId, id, dto);
+    return this.leadsService.assign(tenantId, actorId, id, dto, user);
   }
 
   @Post(':id/qualify')
   @Permissions('leads:write')
-  qualify(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.leadsService.qualify(tenantId, actorId, id);
+  qualify(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.leadsService.qualify(tenantId, actorId, id, user);
   }
 
   @Post(':id/disqualify')
@@ -89,14 +91,15 @@ export class LeadsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: DisqualifyLeadDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.leadsService.disqualify(tenantId, actorId, id, dto);
+    return this.leadsService.disqualify(tenantId, actorId, id, dto, user);
   }
 
   @Post(':id/rescore')
   @Permissions('leads:write')
-  rescore(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.leadsService.recalculate(tenantId, actorId, id);
+  rescore(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.leadsService.recalculate(tenantId, actorId, id, user);
   }
 
   @Post(':id/convert')
@@ -107,13 +110,14 @@ export class LeadsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: ConvertLeadDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.leadsService.convert(tenantId, actorId, id, dto);
+    return this.leadsService.convert(tenantId, actorId, id, dto, user);
   }
 
   @Delete(':id')
   @Permissions('leads:delete')
-  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.leadsService.remove(tenantId, actorId, id);
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.leadsService.remove(tenantId, actorId, id, user);
   }
 }

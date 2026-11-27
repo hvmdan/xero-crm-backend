@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { TasksService } from './tasks.service';
 import { CreateReminderDto, CreateTaskDto, TaskQueryDto, UpdateTaskDto } from './dto/tasks.dto';
 
@@ -22,14 +22,14 @@ export class TasksController {
   @Get()
   @Permissions('tasks:read')
   @ApiOperation({ summary: 'List tasks including pending, completed and overdue' })
-  findAll(@TenantId() tenantId: string, @Query() query: TaskQueryDto) {
-    return this.tasksService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: TaskQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.tasksService.findAll(tenantId, query, user);
   }
 
   @Get(':id')
   @Permissions('tasks:read')
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.tasksService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tasksService.findOne(tenantId, id, user);
   }
 
   @Post()
@@ -45,14 +45,15 @@ export class TasksController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: UpdateTaskDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.tasksService.update(tenantId, actorId, id, dto);
+    return this.tasksService.update(tenantId, actorId, id, dto, user);
   }
 
   @Post(':id/complete')
   @Permissions('tasks:write')
-  complete(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.tasksService.complete(tenantId, actorId, id);
+  complete(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tasksService.complete(tenantId, actorId, id, user);
   }
 
   @Post(':id/reminders')
@@ -80,7 +81,7 @@ export class TasksController {
 
   @Delete(':id')
   @Permissions('tasks:delete')
-  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.tasksService.remove(tenantId, actorId, id);
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.tasksService.remove(tenantId, actorId, id, user);
   }
 }

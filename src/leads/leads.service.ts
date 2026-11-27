@@ -4,6 +4,9 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { EventBusService } from '@/common/events/event-bus.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { recordVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { LeadScoringService } from './lead-scoring.service';
 import {
   AssignLeadDto,
@@ -31,8 +34,10 @@ export class LeadsService {
     private readonly scoring: LeadScoringService,
   ) {}
 
-  async findAll(tenantId: string, query: LeadQueryDto) {
+  async findAll(tenantId: string, query: LeadQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.LeadWhereInput = { tenantId };
+    const visibility = recordVisibilityWhere(user, 'Lead');
+    if (Object.keys(visibility).length) where.AND = [visibility as Prisma.LeadWhereInput];
     if (query.status) where.status = query.status;
     if (query.source) where.source = query.source;
     if (query.ownerId) where.ownerId = query.ownerId;
@@ -68,9 +73,9 @@ export class LeadsService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
     const lead = await this.prisma.lead.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...(recordVisibilityWhere(user, 'Lead') as Prisma.LeadWhereInput) },
       include: { ...LEAD_INCLUDE, scores: { orderBy: { createdAt: 'desc' }, take: 10 } },
     });
     if (!lead) throw new NotFoundException('Lead not found.');
@@ -129,8 +134,8 @@ export class LeadsService {
     return this.findOne(tenantId, lead.id);
   }
 
-  async update(tenantId: string, actorId: string, id: string, dto: UpdateLeadDto) {
-    const existing = await this.findOne(tenantId, id);
+  async update(tenantId: string, actorId: string, id: string, dto: UpdateLeadDto, user?: AuthenticatedUser) {
+    const existing = await this.findOne(tenantId, id, user);
     await this.validateRelations(tenantId, dto);
     await this.prisma.lead.update({
       where: { id },
@@ -152,11 +157,11 @@ export class LeadsService {
       payload: { status: dto.status ?? existing.status },
     });
     await this.audit.record({ tenantId, actorId, action: 'UPDATE', entityType: 'Lead', entityId: id, changes: dto as unknown as Record<string, unknown> });
-    return this.findOne(tenantId, id);
+    return this.findOne(tenantId, id, user);
   }
 
-  async assign(tenantId: string, actorId: string, id: string, dto: AssignLeadDto) {
-    await this.findOne(tenantId, id);
+  async assign(tenantId: string, actorId: string, id: string, dto: AssignLeadDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.validateRelations(tenantId, dto);
     const lead = await this.prisma.lead.update({
       where: { id },
@@ -167,8 +172,8 @@ export class LeadsService {
     return lead;
   }
 
-  async qualify(tenantId: string, actorId: string, id: string) {
-    await this.findOne(tenantId, id);
+  async qualify(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     const lead = await this.prisma.lead.update({
       where: { id },
       data: { status: LeadStatus.QUALIFIED, qualifiedAt: new Date() },
@@ -178,8 +183,8 @@ export class LeadsService {
     return lead;
   }
 
-  async disqualify(tenantId: string, actorId: string, id: string, dto: DisqualifyLeadDto) {
-    await this.findOne(tenantId, id);
+  async disqualify(tenantId: string, actorId: string, id: string, dto: DisqualifyLeadDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     const lead = await this.prisma.lead.update({
       where: { id },
       data: { status: LeadStatus.DISQUALIFIED, disqualifiedReason: dto.reason },
@@ -188,12 +193,12 @@ export class LeadsService {
     return lead;
   }
 
-  async recalculate(tenantId: string, actorId: string, id: string) {
-    await this.findOne(tenantId, id);
+  async recalculate(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     return this.scoring.recalculate(tenantId, id, actorId);
   }
 
-  scoreHistory(tenantId: string, id: string) {
+  scoreHistory(tenantId: string, id: string, user?: AuthenticatedUser) {
     return this.scoring.history(tenantId, id);
   }
 
@@ -201,8 +206,8 @@ export class LeadsService {
    * Converts a lead into a customer (and optionally a deal) atomically,
    * re-associating all related activities/notes/tasks/documents.
    */
-  async convert(tenantId: string, actorId: string, id: string, dto: ConvertLeadDto) {
-    const lead = await this.findOne(tenantId, id) as Lead;
+  async convert(tenantId: string, actorId: string, id: string, dto: ConvertLeadDto, user?: AuthenticatedUser) {
+    const lead = await this.findOne(tenantId, id, user) as Lead;
     if (lead.convertedAt) throw new BadRequestException('Lead has already been converted.');
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -288,8 +293,8 @@ export class LeadsService {
     return { leadId: id, ...result };
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.prisma.lead.delete({ where: { id } });
     this.events.emit({ type: 'lead.deleted', tenantId, entityType: 'Lead', entityId: id, actorId });
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Lead', entityId: id });

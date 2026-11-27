@@ -8,6 +8,9 @@ import { NotificationsService } from '@/notifications/notifications.service';
 import { QueueService } from '@/queue/queue.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { CreateReminderDto, CreateTaskDto, ReminderInputDto, TaskQueryDto, UpdateTaskDto } from './dto/tasks.dto';
 
 export interface ReminderJobData {
@@ -25,8 +28,9 @@ export class TasksService {
     private readonly queue: QueueService,
   ) {}
 
-  async findAll(tenantId: string, query: TaskQueryDto) {
+  async findAll(tenantId: string, query: TaskQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.TaskWhereInput = { tenantId };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer', 'lead', 'deal'], 'assigneeId'));
     if (query.status) where.status = query.status;
     if (query.priority) where.priority = query.priority;
     if (query.assigneeId) where.assigneeId = query.assigneeId;
@@ -66,9 +70,9 @@ export class TasksService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
     const task = await this.prisma.task.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...(relatedVisibilityWhere(user, ['customer', 'lead', 'deal'], 'assigneeId') as Prisma.TaskWhereInput) },
       include: { reminders: { orderBy: { remindAt: 'asc' } }, assignee: { select: { id: true, email: true, firstName: true } } },
     });
     if (!task) throw new NotFoundException('Task not found.');
@@ -168,8 +172,8 @@ export class TasksService {
     return this.findOne(tenantId, task.id);
   }
 
-  async update(tenantId: string, actorId: string, id: string, dto: UpdateTaskDto) {
-    await this.findOne(tenantId, id);
+  async update(tenantId: string, actorId: string, id: string, dto: UpdateTaskDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.validateRelations(tenantId, dto);
     const task = await this.prisma.task.update({
       where: { id },
@@ -184,11 +188,11 @@ export class TasksService {
     }
     await this.audit.record({ tenantId, actorId, action: 'UPDATE', entityType: 'Task', entityId: id, changes: dto as unknown as Record<string, unknown> });
     this.events.emit({ type: 'task.updated', tenantId, entityType: 'Task', entityId: id, actorId });
-    return this.findOne(tenantId, id);
+    return this.findOne(tenantId, id, user);
   }
 
-  async complete(tenantId: string, actorId: string, id: string) {
-    const task = await this.findOne(tenantId, id);
+  async complete(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    const task = await this.findOne(tenantId, id, user);
     const reminders = await this.prisma.reminder.findMany({ where: { tenantId, taskId: id, status: ReminderStatus.PENDING } });
     await Promise.all(
       reminders
@@ -272,8 +276,8 @@ export class TasksService {
     }
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    const task = await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    const task = await this.findOne(tenantId, id, user);
     const reminders = await this.prisma.reminder.findMany({ where: { tenantId, taskId: id, jobId: { not: null } } });
     await Promise.all(reminders.map((reminder) => this.queue.removeJob(QUEUES.REMINDERS, reminder.jobId!)));
     await this.prisma.task.delete({ where: { id: task.id } });

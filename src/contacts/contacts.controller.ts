@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { ContactsService } from './contacts.service';
 import {
   ContactQueryDto,
@@ -26,14 +26,14 @@ export class ContactsController {
 
   @Get()
   @Permissions('contacts:read')
-  findAll(@TenantId() tenantId: string, @Query() query: ContactQueryDto) {
-    return this.contactsService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: ContactQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.contactsService.findAll(tenantId, query, user);
   }
 
   @Get(':id')
   @Permissions('contacts:read')
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.contactsService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.contactsService.findOne(tenantId, id, user);
   }
 
   @Post()
@@ -53,14 +53,15 @@ export class ContactsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: UpdateContactDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.contactsService.update(tenantId, actorId, id, dto);
+    return this.contactsService.update(tenantId, actorId, id, dto, user);
   }
 
   @Delete(':id')
   @Permissions('contacts:delete')
-  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.contactsService.remove(tenantId, actorId, id);
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.contactsService.remove(tenantId, actorId, id, user);
   }
 }
 
@@ -72,8 +73,8 @@ export class CustomerContactsController {
   @Get()
   @Permissions('contacts:read')
   @ApiOperation({ summary: 'List all contacts for a customer' })
-  byCustomer(@TenantId() tenantId: string, @Param('customerId') customerId: string) {
-    return this.contactsService.findByCustomer(tenantId, customerId);
+  byCustomer(@TenantId() tenantId: string, @Param('customerId') customerId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.contactsService.findByCustomer(tenantId, customerId, user);
   }
 
   @Post()

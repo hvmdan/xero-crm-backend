@@ -4,6 +4,8 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { EventBusService } from '@/common/events/event-bus.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { recordVisibilityWhere } from '@/common/visibility/visibility.util';
 import { AssignCustomerDto, CreateCustomerDto, CustomerQueryDto, SetCustomerTagsDto, UpdateCustomerDto } from './dto/customers.dto';
 
 const CUSTOMER_INCLUDE = {
@@ -21,8 +23,10 @@ export class CustomersService {
     private readonly events: EventBusService,
   ) {}
 
-  async findAll(tenantId: string, query: CustomerQueryDto) {
+  async findAll(tenantId: string, query: CustomerQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.CustomerWhereInput = { tenantId };
+    const visibility = recordVisibilityWhere(user, 'Customer');
+    if (Object.keys(visibility).length) where.AND = [visibility as Prisma.CustomerWhereInput];
     if (query.status) where.status = query.status;
     if (query.type) where.type = query.type;
     if (query.ownerId) where.ownerId = query.ownerId;
@@ -58,9 +62,9 @@ export class CustomersService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
     const customer = await this.prisma.customer.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...(recordVisibilityWhere(user, 'Customer') as Prisma.CustomerWhereInput) },
       include: {
         ...CUSTOMER_INCLUDE,
         contacts: { orderBy: { createdAt: 'asc' } },
@@ -119,8 +123,8 @@ export class CustomersService {
     return customer;
   }
 
-  async update(tenantId: string, actorId: string, id: string, dto: UpdateCustomerDto) {
-    await this.findOne(tenantId, id);
+  async update(tenantId: string, actorId: string, id: string, dto: UpdateCustomerDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.validateRelations(tenantId, dto);
     const customer = await this.prisma.customer.update({
       where: { id },
@@ -137,8 +141,8 @@ export class CustomersService {
     return customer;
   }
 
-  async assign(tenantId: string, actorId: string, id: string, dto: AssignCustomerDto) {
-    await this.findOne(tenantId, id);
+  async assign(tenantId: string, actorId: string, id: string, dto: AssignCustomerDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.validateRelations(tenantId, dto);
     const customer = await this.prisma.customer.update({
       where: { id },
@@ -149,8 +153,8 @@ export class CustomersService {
     return customer;
   }
 
-  async setTags(tenantId: string, actorId: string, id: string, dto: SetCustomerTagsDto) {
-    await this.findOne(tenantId, id);
+  async setTags(tenantId: string, actorId: string, id: string, dto: SetCustomerTagsDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.validateRelations(tenantId, dto);
     const customer = await this.prisma.customer.update({
       where: { id },
@@ -161,8 +165,8 @@ export class CustomersService {
   }
 
   /** Combined chronological communication timeline for a customer. */
-  async history(tenantId: string, id: string, query: { limit?: number }) {
-    await this.findOne(tenantId, id);
+  async history(tenantId: string, id: string, query: { limit?: number }, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     const limit = Math.min(query.limit ?? 50, 200);
     const [activities, notes, emails, whatsapp] = await Promise.all([
       this.prisma.activity.findMany({ where: { tenantId, customerId: id }, orderBy: { occurredAt: 'desc' }, take: limit }),
@@ -183,8 +187,8 @@ export class CustomersService {
     return timeline.slice(0, limit);
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.prisma.customer.delete({ where: { id } });
     this.events.emit({ type: 'customer.deleted', tenantId, entityType: 'Customer', entityId: id, actorId });
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Customer', entityId: id });

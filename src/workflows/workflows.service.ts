@@ -20,6 +20,8 @@ import { EventBusService, DomainEvent } from '@/common/events/event-bus.service'
 import { QueueService } from '@/queue/queue.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { isAdministrator } from '@/common/guards/privileged-role.util';
 import { LeadsService } from '@/leads/leads.service';
 import { TasksService } from '@/tasks/tasks.service';
 import { NotificationsService } from '@/notifications/notifications.service';
@@ -269,11 +271,17 @@ export class WorkflowsService implements OnModuleInit {
     });
   }
 
-  async executions(tenantId: string, query: ExecutionQueryDto) {
+  private executionVisibility(user?: AuthenticatedUser): Prisma.WorkflowExecutionWhereInput {
+    if (!user || user.visibilityMode !== 'TEAM' || isAdministrator(user.roles)) return {};
+    return { payload: { path: ['actorId'], equals: user.id } };
+  }
+
+  async executions(tenantId: string, query: ExecutionQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.WorkflowExecutionWhereInput = {
       tenantId,
       ...(query.workflowId ? { workflowId: query.workflowId } : {}),
       ...(query.status ? { status: query.status } : {}),
+      ...this.executionVisibility(user),
     };
     const [items, total] = await Promise.all([
       this.prisma.workflowExecution.findMany({
@@ -287,14 +295,16 @@ export class WorkflowsService implements OnModuleInit {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async execution(tenantId: string, id: string) {
-    const execution = await this.prisma.workflowExecution.findFirst({ where: { id, tenantId } });
+  async execution(tenantId: string, id: string, user?: AuthenticatedUser) {
+    const execution = await this.prisma.workflowExecution.findFirst({
+      where: { id, tenantId, ...this.executionVisibility(user) },
+    });
     if (!execution) throw new NotFoundException('Workflow execution not found.');
     return execution;
   }
 
-  async retry(tenantId: string, actorId: string, executionId: string) {
-    const execution = await this.execution(tenantId, executionId);
+  async retry(tenantId: string, actorId: string, executionId: string, user?: AuthenticatedUser) {
+    const execution = await this.execution(tenantId, executionId, user);
     if (execution.status !== ExecutionStatus.FAILED) {
       throw new BadRequestException('Only failed executions can be retried.');
     }

@@ -16,7 +16,7 @@ import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
 import { Response } from 'express';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { FilesService } from './files.service';
 import { buildContentDisposition } from './content-disposition';
 import { FileQueryDto, UploadFileDto } from './dto/files.dto';
@@ -50,14 +50,14 @@ export class FilesController {
 
   @Get()
   @Permissions('files:read')
-  findAll(@TenantId() tenantId: string, @Query() query: FileQueryDto) {
-    return this.filesService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: FileQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.filesService.findAll(tenantId, query, user);
   }
 
   @Get(':id')
   @Permissions('files:read')
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.filesService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.filesService.findOne(tenantId, id, user);
   }
 
   @Get(':id/download')
@@ -66,9 +66,10 @@ export class FilesController {
   async download(
     @TenantId() tenantId: string,
     @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Res() response: Response,
   ) {
-    const { document, buffer } = await this.filesService.download(tenantId, id);
+    const { document, buffer } = await this.filesService.download(tenantId, id, user);
     response.setHeader('Content-Type', document.mimeType);
     response.setHeader('Content-Disposition', buildContentDisposition(document.originalName));
     response.setHeader('Content-Length', buffer.length);
@@ -77,7 +78,7 @@ export class FilesController {
 
   @Delete(':id')
   @Permissions('files:delete')
-  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.filesService.remove(tenantId, actorId, id);
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.filesService.remove(tenantId, actorId, id, user);
   }
 }

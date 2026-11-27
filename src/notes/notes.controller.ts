@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { NotesService } from './notes.service';
 import { CreateNoteDto, NoteQueryDto, UpdateNoteDto } from './dto/notes.dto';
 
@@ -21,14 +21,14 @@ export class NotesController {
 
   @Get()
   @Permissions('notes:read')
-  findAll(@TenantId() tenantId: string, @Query() query: NoteQueryDto) {
-    return this.notesService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: NoteQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.notesService.findAll(tenantId, query, user);
   }
 
   @Get(':id')
   @Permissions('notes:read')
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.notesService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.notesService.findOne(tenantId, id, user);
   }
 
   @Post()

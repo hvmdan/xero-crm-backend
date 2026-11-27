@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { WorkflowsService } from './workflows.service';
 import {
   CreateWorkflowDto,
@@ -34,14 +34,14 @@ export class WorkflowsController {
   @Get('executions')
   @Permissions('workflows:read')
   @ApiOperation({ summary: 'List workflow executions including failures' })
-  executions(@TenantId() tenantId: string, @Query() query: ExecutionQueryDto) {
-    return this.workflowsService.executions(tenantId, query);
+  executions(@TenantId() tenantId: string, @Query() query: ExecutionQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.workflowsService.executions(tenantId, query, user);
   }
 
   @Get('executions/:id')
   @Permissions('workflows:read')
-  execution(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.workflowsService.execution(tenantId, id);
+  execution(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.workflowsService.execution(tenantId, id, user);
   }
 
   @Post('executions/:id/retry')
@@ -50,8 +50,9 @@ export class WorkflowsController {
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.workflowsService.retry(tenantId, actorId, id);
+    return this.workflowsService.retry(tenantId, actorId, id, user);
   }
 
   @Get(':id')

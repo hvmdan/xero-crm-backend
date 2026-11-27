@@ -4,6 +4,9 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { EventBusService } from '@/common/events/event-bus.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { recordVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { AssignDealDto, CloseDealDto, CreateDealDto, DealQueryDto, MoveStageDto, UpdateDealDto } from './dto/deals.dto';
 
 const DEAL_INCLUDE = {
@@ -24,8 +27,10 @@ export class DealsService {
     private readonly events: EventBusService,
   ) {}
 
-  async findAll(tenantId: string, query: DealQueryDto) {
+  async findAll(tenantId: string, query: DealQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.DealWhereInput = { tenantId };
+    const visibility = recordVisibilityWhere(user, 'Deal');
+    if (Object.keys(visibility).length) where.AND = [visibility as Prisma.DealWhereInput];
     if (query.pipelineId) where.pipelineId = query.pipelineId;
     if (query.stageId) where.stageId = query.stageId;
     if (query.status) where.status = query.status;
@@ -66,9 +71,9 @@ export class DealsService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
     const deal = await this.prisma.deal.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...(recordVisibilityWhere(user, 'Deal') as Prisma.DealWhereInput) },
       include: {
         ...DEAL_INCLUDE,
         history: { orderBy: { createdAt: 'desc' }, take: 50 },
@@ -166,8 +171,8 @@ export class DealsService {
     return this.findOne(tenantId, deal.id);
   }
 
-  async update(tenantId: string, actorId: string, id: string, dto: UpdateDealDto) {
-    const existing = await this.findOne(tenantId, id) as { stageId: string; value: number };
+  async update(tenantId: string, actorId: string, id: string, dto: UpdateDealDto, user?: AuthenticatedUser) {
+    const existing = await this.findOne(tenantId, id, user) as { stageId: string; value: number };
     await this.validateRelations(tenantId, dto);
     const deal = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.deal.update({
@@ -203,11 +208,11 @@ export class DealsService {
       actorId,
     });
     await this.audit.record({ tenantId, actorId, action: 'UPDATE', entityType: 'Deal', entityId: id, changes: dto as unknown as Record<string, unknown> });
-    return this.findOne(tenantId, id);
+    return this.findOne(tenantId, id, user);
   }
 
-  async moveStage(tenantId: string, actorId: string, id: string, dto: MoveStageDto) {
-    const existing = await this.findOne(tenantId, id) as { pipelineId: string; stageId: string; value: number; status: DealStatus };
+  async moveStage(tenantId: string, actorId: string, id: string, dto: MoveStageDto, user?: AuthenticatedUser) {
+    const existing = await this.findOne(tenantId, id, user) as { pipelineId: string; stageId: string; value: number; status: DealStatus };
     const stage = await this.prisma.pipelineStage.findFirst({
       where: { id: dto.stageId, tenantId, pipelineId: existing.pipelineId },
     });
@@ -253,11 +258,11 @@ export class DealsService {
       this.events.emit({ type: 'deal.won', tenantId, entityType: 'Deal', entityId: id, actorId, payload: { value: deal.value } });
     }
     await this.audit.record({ tenantId, actorId, action: 'UPDATE', entityType: 'Deal', entityId: id, changes: { stageId: stage.id, status } });
-    return this.findOne(tenantId, id);
+    return this.findOne(tenantId, id, user);
   }
 
-  async close(tenantId: string, actorId: string, id: string, won: boolean, note?: string) {
-    const deal = await this.findOne(tenantId, id) as { pipelineId: string };
+  async close(tenantId: string, actorId: string, id: string, won: boolean, note?: string, user?: AuthenticatedUser) {
+    const deal = await this.findOne(tenantId, id, user) as { pipelineId: string };
     const stage = await this.prisma.pipelineStage.findFirst({
       where: { tenantId, pipelineId: deal.pipelineId, isClosed: true, isWon: won },
     });
@@ -265,8 +270,8 @@ export class DealsService {
     return this.moveStage(tenantId, actorId, id, { stageId: stage.id, note: note ?? `Deal closed as ${won ? 'won' : 'lost'}` });
   }
 
-  async assign(tenantId: string, actorId: string, id: string, dto: AssignDealDto) {
-    await this.findOne(tenantId, id);
+  async assign(tenantId: string, actorId: string, id: string, dto: AssignDealDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.validateRelations(tenantId, dto);
     const deal = await this.prisma.deal.update({
       where: { id },
@@ -277,7 +282,7 @@ export class DealsService {
     return deal;
   }
 
-  history(tenantId: string, id: string) {
+  history(tenantId: string, id: string, user?: AuthenticatedUser) {
     return this.prisma.dealHistory.findMany({
       where: { tenantId, dealId: id },
       orderBy: { createdAt: 'desc' },
@@ -285,8 +290,8 @@ export class DealsService {
     });
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.prisma.deal.delete({ where: { id } });
     this.events.emit({ type: 'deal.deleted', tenantId, entityType: 'Deal', entityId: id, actorId });
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Deal', entityId: id });

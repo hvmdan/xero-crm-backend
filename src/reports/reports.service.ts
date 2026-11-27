@@ -17,6 +17,9 @@ import { QueueService } from '@/queue/queue.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { isAdministrator } from '@/common/guards/privileged-role.util';
+import { recordVisibilityWhere, relatedVisibilityWhere, reportVisibilityWhere } from '@/common/visibility/visibility.util';
 import { STORAGE_PROVIDER, StorageProvider } from '@/files/storage.provider';
 import { CreateReportDto, ReportQueryDto, UpdateReportDto } from './dto/reports.dto';
 
@@ -38,14 +41,20 @@ export class ReportsService {
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
   ) {}
 
-  async create(tenantId: string, actorId: string, dto: CreateReportDto) {
+  private visibilitySnapshot(user?: AuthenticatedUser): Record<string, unknown> | undefined {
+    if (!user || user.visibilityMode !== 'TEAM' || isAdministrator(user.roles)) return undefined;
+    return { mode: 'TEAM', userId: user.id, teamIds: user.teamIds };
+  }
+
+  async create(tenantId: string, actorId: string, dto: CreateReportDto, user?: AuthenticatedUser) {
+    const snapshot = this.visibilitySnapshot(user);
     const report = await this.prisma.report.create({
       data: {
         tenantId,
         name: dto.name,
         type: dto.type,
         format: dto.format,
-        filters: (dto.filters ?? {}) as Prisma.InputJsonValue,
+        filters: { ...(dto.filters ?? {}), ...(snapshot ? { __visibility: snapshot } : {}) } as Prisma.InputJsonValue,
         status: ReportStatus.PENDING,
         generatedById: actorId,
       },
@@ -58,10 +67,11 @@ export class ReportsService {
     return report;
   }
 
-  async findAll(tenantId: string, query: ReportQueryDto) {
+  async findAll(tenantId: string, query: ReportQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.ReportWhereInput = {
       tenantId,
       ...(query.type ? { type: query.type } : {}),
+      ...(reportVisibilityWhere(user) as Prisma.ReportWhereInput),
     };
     const [items, total] = await Promise.all([
       this.prisma.report.findMany({
@@ -75,15 +85,17 @@ export class ReportsService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
-    const report = await this.prisma.report.findFirst({ where: { id, tenantId } });
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
+    const report = await this.prisma.report.findFirst({
+      where: { id, tenantId, ...(reportVisibilityWhere(user) as Prisma.ReportWhereInput) },
+    });
     if (!report) throw new NotFoundException('Report not found.');
     return report;
   }
 
   /** Update report metadata; completed/failed reports are re-queued with the new filters. */
-  async update(tenantId: string, actorId: string, id: string, dto: UpdateReportDto) {
-    const report = await this.findOne(tenantId, id);
+  async update(tenantId: string, actorId: string, id: string, dto: UpdateReportDto, user?: AuthenticatedUser) {
+    const report = await this.findOne(tenantId, id, user);
     if (report.fileKey) await this.storage.delete(report.fileKey);
     const regenerate = report.status === ReportStatus.COMPLETED || report.status === ReportStatus.FAILED;
     const updated = await this.prisma.report.update({
@@ -207,6 +219,7 @@ export class ReportsService {
       teamId?: string;
       status?: string;
       entity?: 'deal' | 'lead' | 'customer' | 'task';
+      __visibility?: { mode: string; userId: string; teamIds: string[] };
     },
   ): Promise<Row[]> {
     const dates = this.dateWhere(filters);
@@ -231,6 +244,17 @@ export class ReportsService {
       task: TaskStatus,
     } as const;
     const status = this.enumFilter(statusEnums[entityKind], filters.status, `${entityKind} status`);
+    const snapshot = filters.__visibility;
+    const visibilityUser = snapshot
+      ? ({
+          id: snapshot.userId,
+          teamIds: snapshot.teamIds,
+          visibilityMode: 'TEAM',
+          roles: [],
+        } as unknown as AuthenticatedUser)
+      : undefined;
+    const ownedEntity = entityKind === 'deal' ? 'Deal' : entityKind === 'lead' ? 'Lead' : 'Customer';
+    const visibility = recordVisibilityWhere(visibilityUser, ownedEntity);
     const commonWhere = {
       tenantId,
       ...dates,
@@ -243,6 +267,12 @@ export class ReportsService {
     };
     const leadWhere = { ...dealWhere };
     const customerWhere = { ...dealWhere };
+    if (Object.keys(visibility).length) {
+      (dealWhere as Record<string, unknown>).AND = [visibility];
+      (leadWhere as Record<string, unknown>).AND = [visibility];
+      (customerWhere as Record<string, unknown>).AND = [visibility];
+    }
+    const taskVisibility = relatedVisibilityWhere(visibilityUser, ['customer', 'lead', 'deal'], 'assigneeId');
     const taskWhere = {
       ...commonWhere,
       ...(filters.ownerId ? { assigneeId: filters.ownerId } : {}),
@@ -323,6 +353,7 @@ export class ReportsService {
         return rows.map((row) => this.serialize(row));
       }
       case 'task': {
+        if (Object.keys(taskVisibility).length) (taskWhere as Record<string, unknown>).AND = [taskVisibility];
         const rows = await this.prisma.task.findMany({
           where: taskWhere,
           select: { title: true, status: true, priority: true, dueAt: true, completedAt: true, createdAt: true },
@@ -370,8 +401,8 @@ export class ReportsService {
     });
   }
 
-  async download(tenantId: string, id: string): Promise<{ report: Awaited<ReturnType<ReportsService['findOne']>>; buffer: Buffer; filename: string }> {
-    const report = await this.findOne(tenantId, id);
+  async download(tenantId: string, id: string, user?: AuthenticatedUser): Promise<{ report: Awaited<ReturnType<ReportsService['findOne']>>; buffer: Buffer; filename: string }> {
+    const report = await this.findOne(tenantId, id, user);
     if (!report.fileKey || report.status !== ReportStatus.COMPLETED) {
       throw new NotFoundException('Report file is not available yet.');
     }
@@ -379,8 +410,8 @@ export class ReportsService {
     return { report, buffer, filename: `${report.name.replace(/[^a-z0-9_-]/gi, '_')}.${report.format.toLowerCase()}` };
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    const report = await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    const report = await this.findOne(tenantId, id, user);
     if (report.fileKey) await this.storage.delete(report.fileKey);
     await this.prisma.report.delete({ where: { id } });
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Report', entityId: id });

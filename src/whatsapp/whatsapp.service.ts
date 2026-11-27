@@ -9,6 +9,9 @@ import { QueueService } from '@/queue/queue.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { decrypt, safeEqual } from '@/common/utils/crypto.util';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { SendWhatsAppDto, WhatsAppQueryDto } from './dto/whatsapp.dto';
 
 export interface WhatsAppJobData {
@@ -60,10 +63,10 @@ export class WhatsAppService {
   }
 
   /** Manually reconcile a message status from a provider receipt. */
-  async updateStatus(tenantId: string, id: string, status: string) {
+  async updateStatus(tenantId: string, id: string, status: string, user?: AuthenticatedUser) {
     const mapped = STATUS_MAP[status.toLowerCase()];
     if (!mapped) throw new BadRequestException('Unknown WhatsApp status.');
-    const message = await this.prisma.whatsAppMessage.findFirst({ where: { id, tenantId } });
+    const message = await this.prisma.whatsAppMessage.findFirst({ where: { id, tenantId, ...(relatedVisibilityWhere(user, ['customer'], 'createdById') as Prisma.WhatsAppMessageWhereInput) } });
     if (!message) throw new NotFoundException('WhatsApp message not found.');
     const updated = await this.prisma.whatsAppMessage.update({
       where: { id },
@@ -80,12 +83,13 @@ export class WhatsAppService {
     return updated;
   }
 
-  async findAll(tenantId: string, query: WhatsAppQueryDto) {
+  async findAll(tenantId: string, query: WhatsAppQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.WhatsAppMessageWhereInput = {
       tenantId,
       ...(query.to ? { to: query.to } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
     };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer'], 'createdById'));
     const [items, total] = await Promise.all([
       this.prisma.whatsAppMessage.findMany({
         where,
@@ -98,8 +102,8 @@ export class WhatsAppService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
-    const message = await this.prisma.whatsAppMessage.findFirst({ where: { id, tenantId } });
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
+    const message = await this.prisma.whatsAppMessage.findFirst({ where: { id, tenantId, ...(relatedVisibilityWhere(user, ['customer'], 'createdById') as Prisma.WhatsAppMessageWhereInput) } });
     if (!message) throw new NotFoundException('WhatsApp message not found.');
     return message;
   }

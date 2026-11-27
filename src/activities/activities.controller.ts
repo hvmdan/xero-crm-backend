@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { ActivitiesService } from './activities.service';
 import { ActivityQueryDto, CreateActivityDto } from './dto/activities.dto';
 
@@ -12,8 +12,8 @@ export class ActivitiesController {
 
   @Get()
   @Permissions('activities:read')
-  findAll(@TenantId() tenantId: string, @Query() query: ActivityQueryDto) {
-    return this.activitiesService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: ActivityQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.activitiesService.findAll(tenantId, query, user);
   }
 
   @Get('timeline/:entityType/:entityId')
@@ -23,14 +23,15 @@ export class ActivitiesController {
     @TenantId() tenantId: string,
     @Param('entityType') entityType: 'customer' | 'contact' | 'lead' | 'deal',
     @Param('entityId') entityId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.activitiesService.timeline(tenantId, entityType, entityId);
+    return this.activitiesService.timeline(tenantId, entityType, entityId, 100, user);
   }
 
   @Get(':id')
   @Permissions('activities:read')
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.activitiesService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.activitiesService.findOne(tenantId, id, user);
   }
 
   @Patch(':id')

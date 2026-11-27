@@ -3,6 +3,9 @@ import { ActivityType, Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { ActivityQueryDto, CreateActivityDto } from './dto/activities.dto';
 
 @Injectable()
@@ -12,8 +15,9 @@ export class ActivitiesService {
     private readonly audit: AuditService,
   ) {}
 
-  async findAll(tenantId: string, query: ActivityQueryDto) {
+  async findAll(tenantId: string, query: ActivityQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.ActivityWhereInput = { tenantId };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer', 'contact', 'lead', 'deal'], 'actorId'));
     if (query.type) where.type = query.type;
     if (query.customerId) where.customerId = query.customerId;
     if (query.contactId) where.contactId = query.contactId;
@@ -39,10 +43,12 @@ export class ActivitiesService {
   }
 
   /** Generic timeline helper for any supported entity. */
-  timeline(tenantId: string, entityType: 'customer' | 'contact' | 'lead' | 'deal', entityId: string, limit = 100) {
+  timeline(tenantId: string, entityType: 'customer' | 'contact' | 'lead' | 'deal', entityId: string, limit = 100, user?: AuthenticatedUser) {
     const field = `${entityType}Id` as 'customerId' | 'contactId' | 'leadId' | 'dealId';
+    const where: Prisma.ActivityWhereInput = { tenantId, [field]: entityId };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer', 'contact', 'lead', 'deal'], 'actorId'));
     return this.prisma.activity.findMany({
-      where: { tenantId, [field]: entityId },
+      where,
       orderBy: { occurredAt: 'desc' },
       take: Math.min(limit, 200),
     });
@@ -59,7 +65,7 @@ export class ActivitiesService {
       if (!id) continue;
       let found: { id: string } | null = null;
       switch (kind) {
-        case 'customer':
+       case 'customer':
           found = await this.prisma.customer.findFirst({ where: { id, tenantId }, select: { id: true } });
           break;
         case 'contact':
@@ -108,7 +114,7 @@ export class ActivitiesService {
     });
   }
 
-  async findOne(tenantId: string, id: string) {
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
     const activity = await this.prisma.activity.findFirst({ where: { id, tenantId } });
     if (!activity) throw new NotFoundException('Activity not found.');
     return activity;

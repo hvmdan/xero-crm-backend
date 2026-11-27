@@ -116,9 +116,13 @@ node scripts/local-phase-r-backup-restore.mjs # pg_dump/pg_restore drill; needs 
 node scripts/phase-s-config-check.mjs         # static Compose/config regression checks
 node scripts/local-phase-s-queue.mjs          # reminders, degraded health (503), shutdown evidence
 node scripts/local-phase-t-security.mjs       # webhook sealing/replay/SSRF, email history, WhatsApp status
+node scripts/local-phase-u-visibility.mjs     # owner/team/admin visibility and default ALL fallback
+node scripts/local-phase-u-custom-fields.mjs  # all 11 types across five supported record entities
 ```
 
 Webhook destinations are validated against private, loopback, link-local and reserved networks, DNS is pinned at connect time, and redirects are not followed. For local smoke receivers on `127.0.0.1`, set `WEBHOOK_ALLOW_PRIVATE_HOSTS=true` in the disposable `.env`; never enable it in production. Inbound replay protection is opt-in: send both `x-webhook-id` and `x-webhook-timestamp` (milliseconds) and sign the string `<timestamp>.<id>.<raw body>` with the tenant secret; legacy body-only signatures still work.
+
+Record visibility is tenant-wide by default. An administrator can opt into team-scoped access from Organization Settings by setting `recordVisibility.mode` to `TEAM`; existing behavior is restored with `ALL`. Visibility is resolved from the user's team memberships on every request, so no token refresh is needed.
 
 Redis-backed rate limiting can be enabled with `THROTTLE_STORAGE=redis` (fails closed with 503 if Redis is unavailable). `TRUST_PROXY` is explicit: `false` (default), `true` (one hop), a hop count, or a comma-separated proxy/CIDR list. Do not set it to `true` unless the app is behind exactly one trusted reverse proxy.
 

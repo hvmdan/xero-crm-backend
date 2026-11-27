@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { DealsService } from './deals.service';
 import {
   AssignDealDto,
@@ -29,21 +29,21 @@ export class DealsController {
   @Get()
   @Permissions('deals:read')
   @ApiOperation({ summary: 'List deals with filters, sorting and pagination' })
-  findAll(@TenantId() tenantId: string, @Query() query: DealQueryDto) {
-    return this.dealsService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: DealQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.dealsService.findAll(tenantId, query, user);
   }
 
   @Get(':id')
   @Permissions('deals:read')
   @ApiOperation({ summary: 'Get a deal with stage history' })
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.dealsService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.dealsService.findOne(tenantId, id, user);
   }
 
   @Get(':id/history')
   @Permissions('deals:read')
-  history(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.dealsService.history(tenantId, id);
+  history(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.dealsService.history(tenantId, id, user);
   }
 
   @Post()
@@ -59,8 +59,9 @@ export class DealsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: UpdateDealDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.dealsService.update(tenantId, actorId, id, dto);
+    return this.dealsService.update(tenantId, actorId, id, dto, user);
   }
 
   @Post(':id/move-stage')
@@ -71,8 +72,9 @@ export class DealsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: MoveStageDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.dealsService.moveStage(tenantId, actorId, id, dto);
+    return this.dealsService.moveStage(tenantId, actorId, id, dto, user);
   }
 
   @Post(':id/win')
@@ -82,8 +84,9 @@ export class DealsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: CloseDealDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.dealsService.close(tenantId, actorId, id, true, dto.note);
+    return this.dealsService.close(tenantId, actorId, id, true, dto.note, user);
   }
 
   @Post(':id/lose')
@@ -93,8 +96,9 @@ export class DealsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: CloseDealDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.dealsService.close(tenantId, actorId, id, false, dto.note);
+    return this.dealsService.close(tenantId, actorId, id, false, dto.note, user);
   }
 
   @Patch(':id/assign')
@@ -104,13 +108,14 @@ export class DealsController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: AssignDealDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.dealsService.assign(tenantId, actorId, id, dto);
+    return this.dealsService.assign(tenantId, actorId, id, dto, user);
   }
 
   @Delete(':id')
   @Permissions('deals:delete')
-  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.dealsService.remove(tenantId, actorId, id);
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.dealsService.remove(tenantId, actorId, id, user);
   }
 }

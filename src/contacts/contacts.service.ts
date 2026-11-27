@@ -3,6 +3,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { ContactQueryDto, CreateContactDto, UpdateContactDto } from './dto/contacts.dto';
 
 @Injectable()
@@ -12,14 +15,17 @@ export class ContactsService {
     private readonly audit: AuditService,
   ) {}
 
-  private async assertCustomer(tenantId: string, customerId: string) {
-    const customer = await this.prisma.customer.findFirst({ where: { id: customerId, tenantId } });
+  private async assertCustomer(tenantId: string, customerId: string, user?: AuthenticatedUser) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: customerId, tenantId, ...(recordVisibilityWhere(user, 'Customer') as Prisma.CustomerWhereInput) },
+    });
     if (!customer) throw new BadRequestException('Customer does not belong to this tenant.');
     return customer;
   }
 
-  async findAll(tenantId: string, query: ContactQueryDto & { customerId?: string }) {
+  async findAll(tenantId: string, query: ContactQueryDto & { customerId?: string }, user?: AuthenticatedUser) {
     const where: Prisma.ContactWhereInput = { tenantId };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer']));
     if (query.customerId) where.customerId = query.customerId;
     if (query.search) {
       where.OR = [
@@ -41,19 +47,21 @@ export class ContactsService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
     const contact = await this.prisma.contact.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...(relatedVisibilityWhere(user, ['customer']) as Prisma.ContactWhereInput) },
       include: { customer: { select: { id: true, companyName: true } } },
     });
     if (!contact) throw new NotFoundException('Contact not found.');
     return contact;
   }
 
-  async findByCustomer(tenantId: string, customerId: string) {
-    await this.assertCustomer(tenantId, customerId);
+  async findByCustomer(tenantId: string, customerId: string, user?: AuthenticatedUser) {
+    await this.assertCustomer(tenantId, customerId, user);
+    const where: Prisma.ContactWhereInput = { tenantId, customerId };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer']));
     return this.prisma.contact.findMany({
-      where: { tenantId, customerId },
+      where,
       orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
     });
   }
@@ -82,8 +90,8 @@ export class ContactsService {
     return contact;
   }
 
-  async update(tenantId: string, actorId: string, id: string, dto: UpdateContactDto) {
-    await this.findOne(tenantId, id);
+  async update(tenantId: string, actorId: string, id: string, dto: UpdateContactDto, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     const contact = await this.prisma.$transaction(async (tx) => {
       if (dto.isPrimary) {
         const current = await tx.contact.findFirstOrThrow({ where: { id, tenantId } });
@@ -98,8 +106,8 @@ export class ContactsService {
     return contact;
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.prisma.contact.delete({ where: { id } });
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Contact', entityId: id });
     return { deleted: true };

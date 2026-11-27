@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { Public } from '@/common/decorators/public.decorator';
 import { WhatsAppService } from './whatsapp.service';
 import { SendWhatsAppDto, WhatsAppQueryDto, WhatsAppStatusDto } from './dto/whatsapp.dto';
@@ -21,14 +21,14 @@ export class WhatsAppController {
 
   @Get('messages')
   @Permissions('whatsapp:read')
-  findAll(@TenantId() tenantId: string, @Query() query: WhatsAppQueryDto) {
-    return this.whatsappService.findAll(tenantId, query);
+  findAll(@TenantId() tenantId: string, @Query() query: WhatsAppQueryDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.whatsappService.findAll(tenantId, query, user);
   }
 
   @Get('messages/:id')
   @Permissions('whatsapp:read')
-  findOne(@TenantId() tenantId: string, @Param('id') id: string) {
-    return this.whatsappService.findOne(tenantId, id);
+  findOne(@TenantId() tenantId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.whatsappService.findOne(tenantId, id, user);
   }
 
   @Patch('messages/:id/status')
@@ -38,8 +38,9 @@ export class WhatsAppController {
     @TenantId() tenantId: string,
     @Param('id') id: string,
     @Body() dto: WhatsAppStatusDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.whatsappService.updateStatus(tenantId, id, dto.status);
+    return this.whatsappService.updateStatus(tenantId, id, dto.status, user);
   }
 
   @Public()

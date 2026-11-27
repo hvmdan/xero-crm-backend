@@ -10,8 +10,8 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CustomFieldEntity } from '@prisma/client';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { PaginationQueryDto } from '@/common/dto/pagination.dto';
 import { CustomFieldsService } from './custom-fields.service';
 import {
@@ -41,8 +41,9 @@ export class SettingsController {
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
     @Body() dto: UpdateSettingsDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.customFieldsService.updateSettings(tenantId, actorId, dto);
+    return this.customFieldsService.updateSettings(tenantId, actorId, dto, user);
   }
 }
 

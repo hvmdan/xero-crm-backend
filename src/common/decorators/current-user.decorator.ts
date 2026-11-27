@@ -9,6 +9,10 @@ export interface AuthenticatedUser {
   roles: string[];
   permissions: string[];
   status: string;
+  /** Team memberships resolved from the database on each request. */
+  teamIds: string[];
+  /** Tenant record-visibility policy; defaults to tenant-wide access. */
+  visibilityMode: 'ALL' | 'TEAM';
   /** Present only on access tokens; identifies the Session row for revocation checks. */
   sessionId?: string;
   /** Null until the verification token is consumed. */

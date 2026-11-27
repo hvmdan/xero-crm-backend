@@ -4,6 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { visibilityModeFromSettings } from '@/common/visibility/visibility.util';
 
 interface JwtPayload {
   sub: string;
@@ -41,7 +42,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           },
         },
       },
-      include: { roles: { include: { permissions: true } } },
+      include: {
+        roles: { include: { permissions: true } },
+        teamMemberships: { select: { teamId: true } },
+        tenant: { select: { settings: true } },
+      },
     });
     if (!user) throw new UnauthorizedException('Session is no longer valid.');
 
@@ -55,6 +60,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       firstName: user.firstName,
       lastName: user.lastName,
       status: user.status,
+      teamIds: user.teamMemberships.map((membership) => membership.teamId),
+      visibilityMode: visibilityModeFromSettings(user.tenant?.settings),
       roles: user.roles.map((role) => role.name),
       permissions,
       sessionId: payload.jti,

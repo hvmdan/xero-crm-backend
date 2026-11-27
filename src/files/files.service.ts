@@ -4,6 +4,9 @@ import { Document, Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+
 import { FileQueryDto, UploadFileDto } from './dto/files.dto';
 import { STORAGE_PROVIDER, StorageProvider } from './storage.provider';
 import { ALLOWED_MIME_TYPES, detectMimeType, extensionForMime } from './mime-detection';
@@ -81,8 +84,9 @@ export class FilesService {
     return document;
   }
 
-  async findAll(tenantId: string, query: FileQueryDto) {
+  async findAll(tenantId: string, query: FileQueryDto, user?: AuthenticatedUser) {
     const where: Prisma.DocumentWhereInput = { tenantId };
+    addVisibility(where, relatedVisibilityWhere(user, ['customer', 'contact', 'lead', 'deal'], 'uploadedById'));
     if (query.entityType === 'customer' && query.entityId) where.customerId = query.entityId;
     if (query.entityType === 'contact' && query.entityId) where.contactId = query.entityId;
     if (query.entityType === 'lead' && query.entityId) where.leadId = query.entityId;
@@ -100,20 +104,20 @@ export class FilesService {
     return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
-  async findOne(tenantId: string, id: string) {
-    const document = await this.prisma.document.findFirst({ where: { id, tenantId } });
+  async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
+    const document = await this.prisma.document.findFirst({ where: { id, tenantId, ...(relatedVisibilityWhere(user, ['customer', 'contact', 'lead', 'deal'], 'uploadedById') as Prisma.DocumentWhereInput) } });
     if (!document) throw new NotFoundException('Document not found.');
     return document;
   }
 
-  async download(tenantId: string, id: string): Promise<{ document: Awaited<ReturnType<FilesService['findOne']>>; buffer: Buffer }> {
-    const document = await this.findOne(tenantId, id);
+  async download(tenantId: string, id: string, user?: AuthenticatedUser): Promise<{ document: Awaited<ReturnType<FilesService['findOne']>>; buffer: Buffer }> {
+    const document = await this.findOne(tenantId, id, user);
     const buffer = await this.storage.read(document.storageKey);
     return { document, buffer };
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    const document = await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    const document = await this.findOne(tenantId, id, user);
     // Remove metadata first: a failed database delete must not leave a live
     // record pointing at a blob that no longer exists.
     await this.prisma.document.delete({ where: { id } });

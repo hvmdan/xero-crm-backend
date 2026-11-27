@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CustomFieldEntity, Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult, PaginationQueryDto } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { isAdministrator } from '@/common/guards/privileged-role.util';
 import { CreateCustomFieldDto, CreateTagDto, CustomFieldQueryDto, SetValuesDto, UpdateCustomFieldDto, UpdateSettingsDto, UpdateTagDto } from './dto/custom-fields.dto';
 import {
   isMissingCustomFieldValue,
@@ -323,7 +325,10 @@ export class CustomFieldsService {
     return tenant;
   }
 
-  async updateSettings(tenantId: string, actorId: string, dto: UpdateSettingsDto) {
+  async updateSettings(tenantId: string, actorId: string, dto: UpdateSettingsDto, user?: AuthenticatedUser) {
+    if ('recordVisibility' in dto.settings && !isAdministrator(user?.roles ?? [])) {
+      throw new ForbiddenException('Only administrators can change record visibility.');
+    }
     const tenant = await this.prisma.tenant.update({
       where: { id: tenantId },
       data: { settings: dto.settings as Prisma.InputJsonValue },

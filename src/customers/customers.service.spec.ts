@@ -4,6 +4,7 @@ import { CustomersService } from './customers.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { EventBusService } from '@/common/events/event-bus.service';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
 
 describe('CustomersService', () => {
   let service: CustomersService;
@@ -44,6 +45,42 @@ describe('CustomersService', () => {
     await service.findAll('t1', { page: 1, limit: 20, sortOrder: 'desc' } as never);
     expect(prisma.customer.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ tenantId: 't1' }) }),
+    );
+  });
+
+  it('adds the TEAM visibility predicate to list and count queries', async () => {
+    const user = {
+      id: 'u1',
+      tenantId: 't1',
+      roles: ['SALES_REP'],
+      teamIds: ['team1'],
+      visibilityMode: 'TEAM',
+    } as unknown as AuthenticatedUser;
+    await service.findAll('t1', { page: 1, limit: 20, sortOrder: 'desc' } as never, user);
+    const findWhere = (prisma.customer.findMany as jest.Mock).mock.calls[0][0].where;
+    const countWhere = (prisma.customer.count as jest.Mock).mock.calls[0][0].where;
+    expect(findWhere.AND).toEqual([
+      { OR: [{ ownerId: 'u1' }, { teamId: { in: ['team1'] } }, { ownerId: null, teamId: null }] },
+    ]);
+    expect(countWhere).toEqual(findWhere);
+  });
+
+  it('hides a record outside the user ownership and teams', async () => {
+    const user = {
+      id: 'u1',
+      tenantId: 't1',
+      roles: ['SALES_REP'],
+      teamIds: [],
+      visibilityMode: 'TEAM',
+    } as unknown as AuthenticatedUser;
+    prisma.customer.findFirst.mockResolvedValueOnce(null);
+    await expect(service.findOne('t1', 'foreign', user)).rejects.toThrow(/not found/i);
+    expect(prisma.customer.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [{ ownerId: 'u1' }, { teamId: { in: [] } }, { ownerId: null, teamId: null }],
+        }),
+      }),
     );
   });
 
