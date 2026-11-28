@@ -8,6 +8,8 @@ import { QueueService } from '@/queue/queue.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult, PaginationQueryDto } from '@/common/dto/pagination.dto';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { visibleParentWhere } from '@/common/visibility/visibility.util';
 import { CreateEmailTemplateDto, SendEmailDto, UpdateEmailTemplateDto } from './dto/email.dto';
 
 export interface EmailJobData {
@@ -56,9 +58,12 @@ export class EmailService {
     tenantId: string,
     dto: SendEmailDto,
     createdById?: string,
+    user?: AuthenticatedUser,
   ): Promise<{ id: string; status: EmailStatus }> {
     if (dto.customerId) {
-      const customer = await this.prisma.customer.findFirst({ where: { id: dto.customerId, tenantId } });
+      const customer = await this.prisma.customer.findFirst({
+        where: { id: dto.customerId, tenantId, ...visibleParentWhere(user, 'customer') },
+      });
       if (!customer) throw new NotFoundException('Customer is invalid.');
     }
 

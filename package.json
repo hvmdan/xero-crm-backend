@@ -2,7 +2,7 @@
   "name": "enterprise-crm-backend",
   "version": "1.0.0",
   "description": "Production-ready multi-tenant CRM backend built with NestJS, Prisma, PostgreSQL, Redis and BullMQ",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "build": "nest build",

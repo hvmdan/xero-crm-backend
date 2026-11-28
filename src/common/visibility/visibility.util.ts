@@ -53,6 +53,28 @@ export function addVisibility<T extends Where>(where: T, visibility: Where): voi
   }
 }
 
+/** Visibility predicate for an entity referenced by a create/update DTO. */
+export function visibleParentWhere(
+  user: AuthenticatedUser | undefined,
+  kind: 'customer' | 'contact' | 'lead' | 'deal' | 'task',
+): Where {
+  if (!user || user.visibilityMode !== 'TEAM' || isAdministrator(user.roles)) return {};
+  switch (kind) {
+    case 'customer':
+      return recordVisibilityWhere(user, 'Customer');
+    case 'lead':
+      return recordVisibilityWhere(user, 'Lead');
+    case 'deal':
+      return recordVisibilityWhere(user, 'Deal');
+    case 'contact':
+      return relatedVisibilityWhere(user, ['customer']);
+    case 'task':
+      return relatedVisibilityWhere(user, ['customer', 'lead', 'deal'], 'assigneeId');
+    default:
+      return {};
+  }
+}
+
 export function reportVisibilityWhere(user: AuthenticatedUser | undefined): Where {
   if (!user || user.visibilityMode !== 'TEAM' || isAdministrator(user.roles)) return {};
   return { generatedById: user.id };

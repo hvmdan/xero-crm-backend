@@ -81,8 +81,9 @@ export class CustomFieldsController {
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
     @Body() dto: SetValuesDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.customFieldsService.setValues(tenantId, actorId, dto);
+    return this.customFieldsService.setValues(tenantId, actorId, dto, user);
   }
 
   @Post()

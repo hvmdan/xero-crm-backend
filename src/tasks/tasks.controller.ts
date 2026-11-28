@@ -34,8 +34,8 @@ export class TasksController {
 
   @Post()
   @Permissions('tasks:write')
-  create(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: CreateTaskDto) {
-    return this.tasksService.create(tenantId, actorId, dto);
+  create(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: CreateTaskDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.tasksService.create(tenantId, actorId, dto, user);
   }
 
   @Patch(':id')

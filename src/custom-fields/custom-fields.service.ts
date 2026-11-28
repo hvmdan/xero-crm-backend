@@ -5,6 +5,7 @@ import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult, PaginationQueryDto } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
 import { isAdministrator } from '@/common/guards/privileged-role.util';
+import { visibleParentWhere } from '@/common/visibility/visibility.util';
 import { CreateCustomFieldDto, CreateTagDto, CustomFieldQueryDto, SetValuesDto, UpdateCustomFieldDto, UpdateSettingsDto, UpdateTagDto } from './dto/custom-fields.dto';
 import {
   isMissingCustomFieldValue,
@@ -147,31 +148,31 @@ export class CustomFieldsService {
     return { deleted: true };
   }
 
-  private async assertEntity(tenantId: string, entity: CustomFieldEntity, entityId: string) {
+  private async assertEntity(tenantId: string, entity: CustomFieldEntity, entityId: string, user?: AuthenticatedUser) {
     let found: { id: string } | null = null;
     switch (entity) {
       case 'CUSTOMER':
-        found = await this.prisma.customer.findFirst({ where: { id: entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.customer.findFirst({ where: { id: entityId, tenantId, ...visibleParentWhere(user, entity.toLowerCase() as 'customer' | 'contact' | 'lead' | 'deal' | 'task') }, select: { id: true } });
         break;
       case 'CONTACT':
-        found = await this.prisma.contact.findFirst({ where: { id: entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.contact.findFirst({ where: { id: entityId, tenantId, ...visibleParentWhere(user, entity.toLowerCase() as 'customer' | 'contact' | 'lead' | 'deal' | 'task') }, select: { id: true } });
         break;
       case 'LEAD':
-        found = await this.prisma.lead.findFirst({ where: { id: entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.lead.findFirst({ where: { id: entityId, tenantId, ...visibleParentWhere(user, entity.toLowerCase() as 'customer' | 'contact' | 'lead' | 'deal' | 'task') }, select: { id: true } });
         break;
       case 'DEAL':
-        found = await this.prisma.deal.findFirst({ where: { id: entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.deal.findFirst({ where: { id: entityId, tenantId, ...visibleParentWhere(user, entity.toLowerCase() as 'customer' | 'contact' | 'lead' | 'deal' | 'task') }, select: { id: true } });
         break;
       case 'TASK':
-        found = await this.prisma.task.findFirst({ where: { id: entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.task.findFirst({ where: { id: entityId, tenantId, ...visibleParentWhere(user, entity.toLowerCase() as 'customer' | 'contact' | 'lead' | 'deal' | 'task') }, select: { id: true } });
         break;
     }
     if (!found) throw new BadRequestException('Entity does not belong to this tenant.');
   }
 
   /** Validates and upserts custom field values for any supported entity. */
-  async setValues(tenantId: string, actorId: string, dto: SetValuesDto) {
-    await this.assertEntity(tenantId, dto.entity, dto.entityId);
+  async setValues(tenantId: string, actorId: string, dto: SetValuesDto, user?: AuthenticatedUser) {
+    await this.assertEntity(tenantId, dto.entity, dto.entityId, user);
     const fieldIds = dto.values.map((value) => value.fieldId);
     if (new Set(fieldIds).size !== fieldIds.length) {
       throw new BadRequestException('Each custom field may only be submitted once.');

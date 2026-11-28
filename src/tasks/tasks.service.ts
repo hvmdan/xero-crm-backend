@@ -9,7 +9,7 @@ import { QueueService } from '@/queue/queue.service';
 import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
-import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 
 import { CreateReminderDto, CreateTaskDto, ReminderInputDto, TaskQueryDto, UpdateTaskDto } from './dto/tasks.dto';
 
@@ -79,7 +79,7 @@ export class TasksService {
     return task;
   }
 
-  private async validateRelations(tenantId: string, dto: Partial<CreateTaskDto>) {
+  private async validateRelations(tenantId: string, dto: Partial<CreateTaskDto>, user?: AuthenticatedUser) {
     const checks: [string | undefined, 'user' | 'customer' | 'contact' | 'lead' | 'deal'][] = [
       [dto.assigneeId, 'user'],
       [dto.customerId, 'customer'],
@@ -92,19 +92,19 @@ export class TasksService {
       let found: { id: string } | null = null;
       switch (kind) {
         case 'user':
-          found = await this.prisma.user.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.user.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
         case 'customer':
-          found = await this.prisma.customer.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.customer.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
         case 'contact':
-          found = await this.prisma.contact.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.contact.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
         case 'lead':
-          found = await this.prisma.lead.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.lead.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
         case 'deal':
-          found = await this.prisma.deal.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.deal.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
       }
       if (!found) throw new BadRequestException(`Invalid ${kind}.`);
@@ -123,8 +123,8 @@ export class TasksService {
     await this.prisma.reminder.update({ where: { id: reminderId }, data: { jobId } });
   }
 
-  async create(tenantId: string, actorId: string, dto: CreateTaskDto) {
-    await this.validateRelations(tenantId, dto);
+  async create(tenantId: string, actorId: string, dto: CreateTaskDto, user?: AuthenticatedUser) {
+    await this.validateRelations(tenantId, dto, user);
     const reminders = dto.reminders ?? [];
     const task = await this.prisma.$transaction(async (tx) => {
       const created = await tx.task.create({
@@ -174,7 +174,7 @@ export class TasksService {
 
   async update(tenantId: string, actorId: string, id: string, dto: UpdateTaskDto, user?: AuthenticatedUser) {
     await this.findOne(tenantId, id, user);
-    await this.validateRelations(tenantId, dto);
+    await this.validateRelations(tenantId, dto, user);
     const task = await this.prisma.task.update({
       where: { id },
       data: {

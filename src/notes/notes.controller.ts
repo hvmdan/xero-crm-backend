@@ -34,8 +34,8 @@ export class NotesController {
   @Post()
   @Permissions('notes:write')
   @ApiOperation({ summary: 'Add an internal note to a customer, contact, lead or deal' })
-  create(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: CreateNoteDto) {
-    return this.notesService.create(tenantId, actorId, dto);
+  create(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: CreateNoteDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.notesService.create(tenantId, actorId, dto, user);
   }
 
   @Patch(':id')
@@ -45,8 +45,9 @@ export class NotesController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: UpdateNoteDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.notesService.update(tenantId, actorId, id, dto);
+    return this.notesService.update(tenantId, actorId, id, dto, user);
   }
 
   @Delete(':id')

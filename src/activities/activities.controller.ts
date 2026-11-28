@@ -49,8 +49,8 @@ export class ActivitiesController {
   @Post()
   @Permissions('activities:write')
   @ApiOperation({ summary: 'Record a call, meeting, email, WhatsApp interaction or other activity' })
-  create(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: CreateActivityDto) {
-    return this.activitiesService.create(tenantId, actorId, dto);
+  create(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: CreateActivityDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.activitiesService.create(tenantId, actorId, dto, user);
   }
 
   @Delete(':id')

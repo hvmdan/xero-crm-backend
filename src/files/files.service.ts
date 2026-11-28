@@ -5,7 +5,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
-import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 
 import { FileQueryDto, UploadFileDto } from './dto/files.dto';
 import { STORAGE_PROVIDER, StorageProvider } from './storage.provider';
@@ -20,27 +20,27 @@ export class FilesService {
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
   ) {}
 
-  private async assertEntity(tenantId: string, dto: UploadFileDto) {
+  private async assertEntity(tenantId: string, dto: UploadFileDto, user?: AuthenticatedUser) {
     if (!dto.entityId) return;
     let found: { id: string } | null = null;
     switch (dto.entityType) {
       case 'customer':
-        found = await this.prisma.customer.findFirst({ where: { id: dto.entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.customer.findFirst({ where: { id: dto.entityId, tenantId, ...visibleParentWhere(user, dto.entityType) }, select: { id: true } });
         break;
       case 'contact':
-        found = await this.prisma.contact.findFirst({ where: { id: dto.entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.contact.findFirst({ where: { id: dto.entityId, tenantId, ...visibleParentWhere(user, dto.entityType) }, select: { id: true } });
         break;
       case 'lead':
-        found = await this.prisma.lead.findFirst({ where: { id: dto.entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.lead.findFirst({ where: { id: dto.entityId, tenantId, ...visibleParentWhere(user, dto.entityType) }, select: { id: true } });
         break;
       case 'deal':
-        found = await this.prisma.deal.findFirst({ where: { id: dto.entityId, tenantId }, select: { id: true } });
+        found = await this.prisma.deal.findFirst({ where: { id: dto.entityId, tenantId, ...visibleParentWhere(user, dto.entityType) }, select: { id: true } });
         break;
     }
     if (!found) throw new BadRequestException('Document entity is invalid.');
   }
 
-  async upload(tenantId: string, actorId: string, file: Express.Multer.File, dto: UploadFileDto) {
+  async upload(tenantId: string, actorId: string, file: Express.Multer.File, dto: UploadFileDto, user?: AuthenticatedUser) {
     if (!file) throw new BadRequestException('A file is required.');
     const detectedMime = detectMimeType(file.buffer, file.mimetype);
     if (!detectedMime || !ALLOWED_MIME_TYPES.has(detectedMime)) {
@@ -48,7 +48,7 @@ export class FilesService {
     }
     const maxSize = this.config.get<number>('storage.maxFileSize') ?? 10485760;
     if (file.size > maxSize) throw new BadRequestException('File exceeds the maximum allowed size.');
-    await this.assertEntity(tenantId, dto);
+    await this.assertEntity(tenantId, dto, user);
 
     // Storage keys use a server-derived extension, never the client filename.
     const safeFile: Express.Multer.File = {

@@ -4,7 +4,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
-import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 
 import { ActivityQueryDto, CreateActivityDto } from './dto/activities.dto';
 
@@ -54,7 +54,7 @@ export class ActivitiesService {
     });
   }
 
-  async create(tenantId: string, actorId: string, dto: CreateActivityDto) {
+  async create(tenantId: string, actorId: string, dto: CreateActivityDto, user?: AuthenticatedUser) {
     const associations = [
       ['customer', dto.customerId],
       ['contact', dto.contactId],
@@ -66,16 +66,16 @@ export class ActivitiesService {
       let found: { id: string } | null = null;
       switch (kind) {
        case 'customer':
-          found = await this.prisma.customer.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.customer.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
         case 'contact':
-          found = await this.prisma.contact.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.contact.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
         case 'lead':
-          found = await this.prisma.lead.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.lead.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
         case 'deal':
-          found = await this.prisma.deal.findFirst({ where: { id, tenantId }, select: { id: true } });
+          found = await this.prisma.deal.findFirst({ where: { id, tenantId, ...visibleParentWhere(user, kind as 'customer' | 'contact' | 'lead' | 'deal') }, select: { id: true } });
           break;
       }
       if (!found) throw new BadRequestException(`Invalid ${kind}.`);

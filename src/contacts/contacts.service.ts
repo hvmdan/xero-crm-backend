@@ -4,7 +4,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
-import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 
 import { ContactQueryDto, CreateContactDto, UpdateContactDto } from './dto/contacts.dto';
 
@@ -66,8 +66,8 @@ export class ContactsService {
     });
   }
 
-  async create(tenantId: string, actorId: string, customerId: string, dto: CreateContactDto) {
-    await this.assertCustomer(tenantId, customerId);
+  async create(tenantId: string, actorId: string, customerId: string, dto: CreateContactDto, user?: AuthenticatedUser) {
+    await this.assertCustomer(tenantId, customerId, user);
     const contact = await this.prisma.$transaction(async (tx) => {
       if (dto.isPrimary) {
         await tx.contact.updateMany({ where: { tenantId, customerId, isPrimary: true }, data: { isPrimary: false } });

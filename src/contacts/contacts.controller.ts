@@ -42,8 +42,9 @@ export class ContactsController {
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
     @Body() dto: CreateContactWithCustomerDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.contactsService.create(tenantId, actorId, dto.customerId, dto);
+    return this.contactsService.create(tenantId, actorId, dto.customerId, dto, user);
   }
 
   @Patch(':id')
@@ -85,7 +86,8 @@ export class CustomerContactsController {
     @CurrentUser('id') actorId: string,
     @Param('customerId') customerId: string,
     @Body() dto: CreateContactDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.contactsService.create(tenantId, actorId, customerId, dto);
+    return this.contactsService.create(tenantId, actorId, customerId, dto, user);
   }
 }

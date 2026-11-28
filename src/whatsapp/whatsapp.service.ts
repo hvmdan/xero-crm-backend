@@ -10,7 +10,7 @@ import { JOBS, QUEUES } from '@/queue/queue.constants';
 import { decrypt, safeEqual } from '@/common/utils/crypto.util';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
-import { addVisibility, relatedVisibilityWhere } from '@/common/visibility/visibility.util';
+import { addVisibility, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 
 import { SendWhatsAppDto, WhatsAppQueryDto } from './dto/whatsapp.dto';
 
@@ -37,9 +37,11 @@ export class WhatsAppService {
     private readonly audit: AuditService,
   ) {}
 
-  async send(tenantId: string, actorId: string, dto: SendWhatsAppDto) {
+  async send(tenantId: string, actorId: string, dto: SendWhatsAppDto, user?: AuthenticatedUser) {
     if (dto.customerId) {
-      const customer = await this.prisma.customer.findFirst({ where: { id: dto.customerId, tenantId } });
+      const customer = await this.prisma.customer.findFirst({
+        where: { id: dto.customerId, tenantId, ...visibleParentWhere(user, 'customer') },
+      });
       if (!customer) throw new BadRequestException('Customer is invalid.');
     }
     const message = await this.prisma.whatsAppMessage.create({

@@ -44,8 +44,9 @@ export class FilesController {
     @CurrentUser('id') actorId: string,
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: UploadFileDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.filesService.upload(tenantId, actorId, file, dto);
+    return this.filesService.upload(tenantId, actorId, file, dto, user);
   }
 
   @Get()

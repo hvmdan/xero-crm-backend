@@ -14,7 +14,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { EmailStatus } from '@prisma/client';
 import { Request } from 'express';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { Public } from '@/common/decorators/public.decorator';
 import { PaginationQueryDto } from '@/common/dto/pagination.dto';
 import { ConfigService } from '@nestjs/config';
@@ -43,8 +43,9 @@ export class EmailController {
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
     @Body() dto: SendEmailDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.emailService.enqueue(tenantId, dto, actorId);
+    return this.emailService.enqueue(tenantId, dto, actorId, user);
   }
 
   @Get('messages')

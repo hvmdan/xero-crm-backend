@@ -15,8 +15,8 @@ export class WhatsAppController {
   @Post('messages')
   @Permissions('whatsapp:send')
   @ApiOperation({ summary: 'Queue an outbound WhatsApp message (Business Cloud API)' })
-  send(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: SendWhatsAppDto) {
-    return this.whatsappService.send(tenantId, actorId, dto);
+  send(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Body() dto: SendWhatsAppDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.whatsappService.send(tenantId, actorId, dto, user);
   }
 
   @Get('messages')
