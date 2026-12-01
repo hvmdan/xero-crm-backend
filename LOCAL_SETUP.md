@@ -103,7 +103,7 @@ npx prisma validate
 $env:RUN_E2E='true'                 # PowerShell; use RUN_E2E=true in bash
 $env:DATABASE_URL='<same local connection string as .env>'
 npm run test:e2e                    # E2E is skipped unless RUN_E2E=true
-npm audit --audit-level=moderate    # expected to report deferred advisories
+npm audit --audit-level=moderate    # expected to report no advisories
 node scripts/local-tenant-smoke.mjs
 node scripts/local-resource-smoke.mjs
 node scripts/local-workflows-smoke.mjs

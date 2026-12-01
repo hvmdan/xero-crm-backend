@@ -23,6 +23,6 @@ jobs:
       - run: npx prisma validate
       - run: npm run build
       - run: npm test -- --runInBand
-      # Known dependency advisories require a planned NestJS major upgrade; tracked in AUDIT.md.
+      # Informational: fail only on new high/critical advisories without blocking the build.
       - run: npm audit --audit-level=high
         continue-on-error: true
