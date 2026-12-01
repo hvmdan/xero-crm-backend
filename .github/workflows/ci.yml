@@ -15,6 +15,9 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      # The lock file is generated with npm 11. The npm 10 bundled with Node 20
+      # rejects the @nestjs/cli overrides (ajv/picomatch), so pin npm 11 to match dev.
+      - run: npm install -g npm@11
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma validate
