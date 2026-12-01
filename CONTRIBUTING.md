@@ -55,4 +55,4 @@ Open a feature request describing the user problem, evidence that it affects cor
 
 ## License and attribution
 
-Contributions are accepted under the project MIT License; ownership information is a documented placeholder pending confirmation. Third-party dependencies remain under their own licenses.
+Contributions are accepted under the project MIT License; copyright is held by `hvmdan1` (2026). Third-party dependencies remain under their own licenses.

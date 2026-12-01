@@ -113,10 +113,10 @@ In PowerShell use `$env:RUN_E2E='true'; npm run test:e2e`. Live smoke scripts in
 - Real SMTP and Meta/WhatsApp delivery were not tested; no provider credentials were available.
 - API keys, scheduled workflows, queue workers and webhook handlers act as tenant-wide system actors.
 - Some related-resource creation paths need stronger user-context enforcement; analytics remain tenant-wide aggregates.
-- AI endpoints are readiness interfaces and return `501 Not Implemented`; deterministic lead scoring is implemented separately.
+- AI endpoints (`/ai/score-lead`, `/ai/summarize`, `/ai/recommend`) use deterministic, rule-based heuristics implemented locally; no external AI provider is called.
 
 ## Security and license
 
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open public issues for security reports.
 
-Licensed under the MIT License; see [LICENSE](LICENSE). Copyright ownership is a documented placeholder pending confirmation. Third-party dependencies remain subject to their own licenses, and this project does not grant rights to third-party trademarks.
+Licensed under the MIT License; see [LICENSE](LICENSE). Copyright (c) 2026 hvmdan1. Third-party dependencies remain subject to their own licenses, and this project does not grant rights to third-party trademarks.

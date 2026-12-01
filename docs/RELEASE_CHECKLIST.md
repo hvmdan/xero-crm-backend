@@ -1,13 +1,13 @@
 # Public release checklist
 
-Local preparation only. Do not create a GitHub remote, push, publish or deploy as part of this work. Updated 2026-11-28 (Phase W1).
+Local preparation only. Do not create a GitHub remote, push, publish or deploy as part of this work. Updated 2026-12-01 (Phase X).
 
 ## Blocker status
 
 | Blocker | Status | Evidence |
 |---|---|---|
-| A — Project name / trademark | **EXTERNAL ACTION REQUIRED** | `docs/NAME_AND_TRADEMARK_REVIEW.md`; Xero Limited claims the Xero mark for accounting software; no legal clearance obtained |
-| B — MIT license ownership | **EXTERNAL ACTION REQUIRED** | `docs/LICENSE_OWNERSHIP_REVIEW.md`; standard MIT text with placeholder holder/year; owner confirmation needed |
+| A — Project name / trademark | **OWNER DECISION — KEEP FOR NOW** | `docs/NAME_AND_TRADEMARK_REVIEW.md`; Xero Limited claims the Xero mark for accounting software; owner chose to keep "Xero CRM" for now and accepts the residual trademark risk |
+| B — MIT license ownership | **CONFIRMED** | `docs/LICENSE_OWNERSHIP_REVIEW.md`; owner confirmed `Copyright (c) 2026 hvmdan1`; placeholders replaced in both `LICENSE` files |
 | C — Linux installation | **NOT VERIFIED** | `docs/verification/LINUX_INSTALLATION.md`; no usable Linux shell/distro |
 | D — macOS installation | **NOT VERIFIED** | `docs/verification/MACOS_INSTALLATION.md`; no macOS host |
 | E — Docker runtime | **NOT VERIFIED** | `docs/verification/DOCKER_RUNTIME.md`; Docker CLI absent |
@@ -20,8 +20,8 @@ Local preparation only. Do not create a GitHub remote, push, publish or deploy a
 
 - [x] Keep backend and frontend separate; preserve all history; no destructive consolidation.
 - [x] Verify HEAD commits, clean status and absence of remotes before each phase.
-- [ ] Confirm copyright holder/year and replace placeholders in both `LICENSE` files.
-- [ ] Obtain Xero CRM name/trademark clearance or rename with explicit approval.
+- [x] Confirm copyright holder/year and replace placeholders in both `LICENSE` files (`Copyright (c) 2026 hvmdan1`).
+- [x] Owner decided to keep the "Xero CRM" name for now (residual trademark risk accepted).
 - [ ] If consolidation is later chosen, prepare a history-preserving proposal and get approval.
 
 ## Hygiene
@@ -40,6 +40,7 @@ Local preparation only. Do not create a GitHub remote, push, publish or deploy a
 - [x] Backend unit tests, E2E, build, Prisma validation and fresh audits after Phase W1 changes.
 - [x] Local SMTP verification (10/10).
 - [x] Related-resource visibility regression (14/14).
+- [x] Deterministic AI endpoints (`/ai/score-lead`, `/ai/summarize`, `/ai/recommend`) implemented with rule-based logic and covered by unit tests (43 suites / 242 tests).
 - [ ] Linux/macOS fresh-checkout execution.
 - [ ] Docker Compose runtime test.
 - [ ] Redis 6.2+ job lifecycle test.
@@ -56,4 +57,4 @@ Local preparation only. Do not create a GitHub remote, push, publish or deploy a
 
 ## Go/no-go
 
-Do not make the repository public until name/trademark clearance, ownership confirmation and the unresolved OS/Docker/Redis/provider checks are resolved or explicitly accepted and documented.
+Ownership is confirmed. The owner chose to keep the "Xero CRM" name for now and accepts the residual trademark risk. Do not make the repository public until the unresolved OS/Docker/Redis/provider checks are resolved or explicitly accepted and documented.

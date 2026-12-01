@@ -1,14 +1,14 @@
 # MIT license ownership review
 
-**Status: EXTERNAL ACTION REQUIRED.** Confirmation from the project owner is needed. No copyright holder or year has been inferred.
+**Status: CONFIRMED BY PROJECT OWNER (2026-12-01).** The project owner supplied the copyright holder and year.
 
 ## Current license text
 
 Both `LICENSE` files contain the complete, standard MIT license text. The copyright line is:
 
-`Copyright (c) [YEAR] [COPYRIGHT HOLDER]`
+`Copyright (c) 2026 hvmdan1`
 
-This is a deliberate placeholder, not a claim of ownership.
+The placeholder has been replaced per owner confirmation.
 
 ## Evidence reviewed
 
@@ -25,6 +25,6 @@ This is a deliberate placeholder, not a claim of ownership.
 - Any adapted third-party snippets would need separate attribution; none were identified in tracked files during this review.
 - The placeholder must not be published as if it were a confirmed legal notice.
 
-## Required action
+## Resolution
 
-The project owner must confirm the copyright holder name and year, and confirm that all contributions are owned or licensed appropriately. Until then, keep the placeholder and do not publish the repositories publicly.
+The project owner confirmed the copyright holder (`hvmdan1`) and year (2026) and directed that the placeholder be replaced in both `LICENSE` files. The owner accepts responsibility for the licensing of the published source.

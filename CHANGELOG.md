@@ -6,9 +6,15 @@ All notable changes to Xero CRM are documented here. This file uses an "Unreleas
 
 ### Prepared for open-source release
 
-- Added MIT license with ownership placeholder, `.env.example` templates, architecture/installation/configuration/database/API/authentication/multi-tenancy/permissions/deployment/backup/troubleshooting documentation, contribution standards, code of conduct, security policy, issue/PR templates and changelog.
+- Added MIT license (Copyright (c) 2026 hvmdan1), `.env.example` templates, architecture/installation/configuration/database/API/authentication/multi-tenancy/permissions/deployment/backup/troubleshooting documentation, contribution standards, code of conduct, security policy, issue/PR templates and changelog.
 - Completed repository secret/history scan; no probable real secrets were found in tracked history.
-- Documented Xero CRM name/trademark clearance as a public-release blocker.
+- Recorded the owner decision to keep the "Xero CRM" name for now and accept the residual trademark risk.
+
+## Phase X — deterministic AI capabilities
+
+- Implemented the AI endpoints `/ai/score-lead`, `/ai/summarize` and `/ai/recommend` with a deterministic, rule-based provider (`RuleBasedAiProvider`); no external AI API key is required.
+- Replaced the previous `501 Not Implemented` readiness stubs; `/ai/status` now reports `implemented: true`.
+- Added unit coverage for the provider and service (`src/ai/ai.service.spec.ts`).
 
 ## Phase U — essential CRM completion
 

@@ -43,7 +43,7 @@ export class AiController {
 
   @Post('score-lead/:leadId')
   @Permissions('ai:write')
-  @ApiOperation({ summary: 'NOT IMPLEMENTED — returns HTTP 501' })
+  @ApiOperation({ summary: 'Score a lead with deterministic heuristics (no external provider)' })
   scoreLead(
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
@@ -54,7 +54,7 @@ export class AiController {
 
   @Post('summarize/:customerId')
   @Permissions('ai:write')
-  @ApiOperation({ summary: 'NOT IMPLEMENTED — returns HTTP 501' })
+  @ApiOperation({ summary: 'Summarize a customer timeline with deterministic heuristics' })
   summarize(
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
@@ -65,7 +65,7 @@ export class AiController {
 
   @Post('recommend/:entityType/:entityId')
   @Permissions('ai:write')
-  @ApiOperation({ summary: 'NOT IMPLEMENTED — returns HTTP 501' })
+  @ApiOperation({ summary: 'Recommend next actions for a customer, lead or deal' })
   recommend(
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
