@@ -41,6 +41,7 @@ Local preparation only. Do not create a GitHub remote, push, publish or deploy a
 - [x] Local SMTP verification (10/10).
 - [x] Related-resource visibility regression (14/14).
 - [x] Deterministic AI endpoints (`/ai/score-lead`, `/ai/summarize`, `/ai/recommend`) implemented with rule-based logic and covered by unit tests (43 suites / 242 tests).
+- [x] Backend CI pins npm 11 so the lockfile-backed `npm ci` install passes on GitHub Actions.
 - [ ] Linux/macOS fresh-checkout execution.
 - [ ] Docker Compose runtime test.
 - [ ] Redis 6.2+ job lifecycle test.

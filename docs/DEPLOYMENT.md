@@ -14,8 +14,9 @@ The backend repository provides `docker-compose.yml` with:
 | `migrate` | built from `Dockerfile` | One-shot `npx prisma migrate deploy`; gated on PostgreSQL health |
 | `app` | built from `Dockerfile` | API on `${PORT:-3000}`; waits for postgres, redis and migration completion; HTTP healthcheck with 40s start period |
 | `worker` | built from `Dockerfile` | BullMQ worker; no HTTP port; healthcheck explicitly disabled |
+| `web` | built from `../crm-frontend/Dockerfile` | `web` profile only; nginx serves the SPA on `${WEB_PORT:-8080}`; the API origin is baked in via the `VITE_API_BASE_URL` build arg |
 
-No frontend container is provided. Run Vite locally or serve the built SPA separately.
+The optional `web` service builds the frontend from the sibling `../crm-frontend` repository (`docker compose --profile web up`). It is not built by default, so backend-only usage is unaffected. Add the web origin to the backend `FRONTEND_URL` for CORS.
 
 ## Environment and secrets
 
