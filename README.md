@@ -5,7 +5,9 @@
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
 [![NestJS 11](https://img.shields.io/badge/NestJS-11-ea2845.svg)](https://nestjs.com)
 
-Xero CRM is a self-hosted, multi-tenant customer relationship management application built with a NestJS/Prisma backend and a React/Vite frontend. It covers the core workflows of a small or medium-sized sales team: customers and contacts, leads, pipelines and deals, tasks and activities, calendar views, notifications, email and WhatsApp history, files, custom fields, reports and role-based access control.
+![Xero CRM — dashboard](docs/screenshots/dashboard.jpg)
+
+> **Self-hosted, multi-tenant CRM you can run yourself.** Xero CRM is a full-stack customer relationship management application built with a NestJS/Prisma backend and a React/Vite frontend. It covers the core workflows of a small or medium-sized sales team — customers and contacts, leads, pipelines and deals, tasks and activities, calendar views, notifications, email and WhatsApp history, files, custom fields, reports and role-based access control.
 
 > **Name and trademark:** "Xero CRM" is a working project name. Trademark clearance is required before any public release. This project is independent and is not affiliated with, endorsed by, or connected to Xero Limited or any other software company. Do not use another company's logo or visual identity.
 
@@ -21,6 +23,35 @@ This repository contains the **backend**. The frontend lives in a separate sibli
 - Custom fields on five entity types, tags, analytics, CSV/XLSX/PDF reports and audit logs.
 - Background job worker, Redis cache/queues, PostgreSQL persistence and disposable backup/restore tooling.
 - Liveness/readiness health probes, Prometheus metrics and per-request correlation ids for production monitoring.
+
+## Screenshots
+
+Screenshots are captured from the running application (the local Docker Compose stack), using the seeded demo data — not real customer records.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/login.jpg" alt="Sign in"><br><sub>Sign in</sub></td>
+    <td width="50%"><img src="docs/screenshots/customers.jpg" alt="Customers"><br><sub>Customers</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/deals.jpg" alt="Deals pipeline"><br><sub>Deals pipeline</sub></td>
+    <td width="50%"><img src="docs/screenshots/leads.jpg" alt="Leads"><br><sub>Leads</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/reports.jpg" alt="Reports"><br><sub>Reports</sub></td>
+    <td width="50%"></td>
+  </tr>
+</table>
+
+## Why self-hosted
+
+| | Xero CRM (self-hosted) | Typical hosted CRM |
+|---|---|---|
+| Where your data lives | Your own PostgreSQL database | Vendor's cloud |
+| Pricing model | None — MIT-licensed source | Per-seat subscription |
+| Source code | Fully open, auditable | Closed |
+| Customization | Fork, extend, self-deploy | Limited to vendor config |
+| Multi-tenancy | Built in (tenant-scoped tables) | Vendor-managed |
 
 ## Stack
 
