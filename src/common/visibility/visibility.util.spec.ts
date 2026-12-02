@@ -49,6 +49,25 @@ describe('record visibility policy', () => {
     });
   });
 
+  it('uses customer visibility for related contact relations', () => {
+    const where = relatedVisibilityWhere(user(), ['customer', 'contact'], 'actorId');
+    expect(where.OR).toEqual([
+      { customer: { OR: [{ ownerId: 'u1' }, { teamId: { in: ['team1'] } }, { ownerId: null, teamId: null }] } },
+      {
+        contact: {
+          OR: [
+            {
+              customer: {
+                OR: [{ ownerId: 'u1' }, { teamId: { in: ['team1'] } }, { ownerId: null, teamId: null }],
+              },
+            },
+          ],
+        },
+      },
+      { actorId: 'u1' },
+    ]);
+  });
+
   it('scopes generated reports to their creator', () => {
     expect(reportVisibilityWhere(user())).toEqual({ generatedById: 'u1' });
     expect(reportVisibilityWhere(user({ roles: ['ADMIN'] }))).toEqual({});

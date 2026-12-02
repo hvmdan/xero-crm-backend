@@ -4,7 +4,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
-import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
+import { addVisibility, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 
 import { ActivityQueryDto, CreateActivityDto } from './dto/activities.dto';
 
@@ -115,13 +115,19 @@ export class ActivitiesService {
   }
 
   async findOne(tenantId: string, id: string, user?: AuthenticatedUser) {
-    const activity = await this.prisma.activity.findFirst({ where: { id, tenantId } });
+    const activity = await this.prisma.activity.findFirst({
+      where: {
+        id,
+        tenantId,
+        ...(relatedVisibilityWhere(user, ['customer', 'contact', 'lead', 'deal'], 'actorId') as Prisma.ActivityWhereInput),
+      },
+    });
     if (!activity) throw new NotFoundException('Activity not found.');
     return activity;
   }
 
-  async update(tenantId: string, actorId: string, id: string, dto: Partial<CreateActivityDto>) {
-    await this.findOne(tenantId, id);
+  async update(tenantId: string, actorId: string, id: string, dto: Partial<CreateActivityDto>, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     const activity = await this.prisma.activity.update({
       where: { id },
       data: {
@@ -136,9 +142,8 @@ export class ActivitiesService {
     return activity;
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    const activity = await this.prisma.activity.findFirst({ where: { id, tenantId } });
-    if (!activity) throw new NotFoundException('Activity not found.');
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.prisma.activity.delete({ where: { id } });
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Activity', entityId: id });
     return { deleted: true };

@@ -5,7 +5,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { buildPaginatedResult } from '@/common/dto/pagination.dto';
 import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
-import { addVisibility, recordVisibilityWhere, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
+import { addVisibility, relatedVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 
 import { FileQueryDto, UploadFileDto } from './dto/files.dto';
 import { STORAGE_PROVIDER, StorageProvider } from './storage.provider';

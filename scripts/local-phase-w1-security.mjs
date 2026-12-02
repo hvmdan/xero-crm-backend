@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import { createHash, randomBytes } from 'crypto';
+import { randomBytes } from 'crypto';
+import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -33,14 +34,14 @@ async function api(path, { method = 'GET', token, body, form } = {}) {
     } catch {
       /* non-JSON */
     }
-    return { status: response.status, data: payload?.data };
+    return { status: response.status, data: payload?.data, error: payload?.error, message: payload?.message };
   }
   return { status: 429, data: null };
 }
 
 let adminToken;
 let userToken;
-const created = { users: [], teams: [], customers: [], roles: [], fields: [] };
+const created = { users: [], teams: [], customers: [], roles: [], fields: [], activities: [], notes: [] };
 try {
   const login = await api('/auth/login', {
     method: 'POST',
@@ -55,7 +56,7 @@ try {
   const tenantId = (await api('/auth/profile', { token: adminToken })).data?.tenantId;
   const names = [
     'customers:read', 'customers:write', 'contacts:write', 'notes:write', 'tasks:write',
-    'activities:write', 'settings:read', 'settings:write', 'email:send', 'whatsapp:send', 'files:write',
+    'activities:write', 'activities:delete', 'notes:write', 'notes:delete', 'settings:read', 'settings:write', 'email:send', 'whatsapp:send', 'files:write',
   ];
   const permissions = await prisma.permission.findMany({ where: { name: { in: names } }, select: { id: true } });
   const role = await api('/roles', {
@@ -71,27 +72,28 @@ try {
   created.teams.push(teamA.data?.id, teamB.data?.id);
   check('two teams created', teamA.status === 201 && teamB.status === 201);
 
+  // Create disposable users directly in the test DB so the smoke does not
+  // depend on the email-enqueue path when Redis is unavailable.
   const makeUser = async (label, teamId) => {
     const email = `${label}-${suffix}@example.invalid`;
     const password = `Smoke_${randomBytes(12).toString('hex')}Aa1!`;
-    const createdUser = await api('/users', {
-      method: 'POST',
-      token: adminToken,
-      body: { email, password, firstName: label, lastName: 'User', roleIds: [role.data.id], teamIds: [teamId] },
-    });
-    created.users.push(createdUser.data?.id);
-    const raw = randomBytes(32).toString('hex');
-    await prisma.emailVerificationToken.create({
+    const user = await prisma.user.create({
       data: {
         tenantId,
-        userId: createdUser.data.id,
-        tokenHash: createHash('sha256').update(raw).digest('hex'),
-        expiresAt: new Date(Date.now() + 3600000),
+        email,
+        passwordHash: await bcrypt.hash(password, 4),
+        firstName: label,
+        lastName: 'User',
+        status: 'ACTIVE',
+        emailVerifiedAt: new Date(),
+        roles: { connect: [{ id: role.data.id }] },
+        teamMemberships: { create: [{ tenantId, teamId }] },
       },
+      select: { id: true, email: true },
     });
-    await api('/auth/verify-email', { method: 'POST', body: { token: raw } });
+    created.users.push(user.id);
     const userLogin = await api('/auth/login', { method: 'POST', body: { email, password } });
-    return { ...createdUser.data, token: userLogin.data?.accessToken };
+    return { ...user, token: userLogin.data?.accessToken };
   };
   const userA = await makeUser('w1a', teamA.data.id);
   const userB = await makeUser('w1b', teamB.data.id);
@@ -124,6 +126,31 @@ try {
     body: { entity: 'CUSTOMER', name: `w1_${suffix}`, label: 'W1 field', type: 'TEXT' },
   });
   created.fields.push(field.data?.id);
+
+  const activity = await api('/activities', {
+    method: 'POST',
+    token: adminToken,
+    body: { customerId: customerB.data.id, type: 'CALL', subject: `W1 activity ${suffix}` },
+  });
+  created.activities.push(activity.data?.id);
+  const note = await api('/notes', {
+    method: 'POST',
+    token: adminToken,
+    body: { customerId: customerB.data.id, content: `W1 note ${suffix}` },
+  });
+  created.notes.push(note.data?.id);
+  check('admin created related records on restricted customer', activity.status === 201 && note.status === 201);
+
+  const mutationAttempts = [
+    ['activity update', `/activities/${activity.data?.id}`, 'PATCH', { subject: 'denied' }],
+    ['activity delete', `/activities/${activity.data?.id}`, 'DELETE', undefined],
+    ['note update', `/notes/${note.data?.id}`, 'PATCH', { content: 'denied' }],
+    ['note delete', `/notes/${note.data?.id}`, 'DELETE', undefined],
+  ];
+  for (const [name, path, method, body] of mutationAttempts) {
+    const r = await api(path, { method, token: userToken, body });
+    check(`${name} against invisible record denied`, r.status === 404, `status ${r.status} error ${JSON.stringify(r.error ?? '')} message ${JSON.stringify(r.message ?? '')}`);
+  }
 
   const attempts = [
     ['contact', '/contacts', { customerId: customerB.data.id, firstName: 'X' }],
@@ -188,6 +215,8 @@ try {
     }
     for (const id of created.customers.filter(Boolean)) await api(`/customers/${id}`, { method: 'DELETE', token: adminToken }).catch(() => undefined);
     for (const id of created.fields.filter(Boolean)) await api(`/custom-fields/${id}`, { method: 'DELETE', token: adminToken }).catch(() => undefined);
+    for (const id of created.activities.filter(Boolean)) await api(`/activities/${id}`, { method: 'DELETE', token: adminToken }).catch(() => undefined);
+    for (const id of created.notes.filter(Boolean)) await api(`/notes/${id}`, { method: 'DELETE', token: adminToken }).catch(() => undefined);
     for (const id of created.users.filter(Boolean)) await api(`/users/${id}`, { method: 'DELETE', token: adminToken }).catch(() => undefined);
     for (const id of created.teams.filter(Boolean)) await api(`/teams/${id}`, { method: 'DELETE', token: adminToken }).catch(() => undefined);
     for (const id of created.roles.filter(Boolean)) await api(`/roles/${id}`, { method: 'DELETE', token: adminToken }).catch(() => undefined);

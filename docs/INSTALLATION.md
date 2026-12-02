@@ -115,7 +115,7 @@ docker compose --profile dev up -d mailhog
 
 Stop everything with `docker compose down` (add `--profile dev` if MailHog is running).
 
-Docker runtime was **not verified** in the development environment; Compose configuration was reviewed and statically checked only. No frontend container is provided — run Vite locally as shown above.
+Docker runtime was **not verified** in the development environment; Compose configuration was reviewed and statically checked only. An optional `web` Compose profile now builds the frontend image, but Vite can still be run locally as shown above.
 
 ## Verify
 
@@ -144,7 +144,7 @@ npm run typecheck
 npm run build
 ```
 
-There is no frontend test runner; verification uses typecheck, build and local browser smoke scripts from the backend repository.
+The frontend uses Vitest for unit/component tests (`npm test`); typecheck, build and the backend's local browser smoke scripts provide additional verification.
 
 ## Stopping services
 

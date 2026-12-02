@@ -9,6 +9,7 @@ All notable changes to Xero CRM are documented here. This file uses an "Unreleas
 - Added MIT license (Copyright (c) 2026 hvmdan1), `.env.example` templates, architecture/installation/configuration/database/API/authentication/multi-tenancy/permissions/deployment/backup/troubleshooting documentation, contribution standards, code of conduct, security policy, issue/PR templates and changelog.
 - Completed repository secret/history scan; no probable real secrets were found in tracked history.
 - Recorded the owner decision to keep the "Xero CRM" name for now and accept the residual trademark risk.
+- Manual audit follow-up: enforced TEAM record visibility on AI endpoints, fixed `Infinity` activity messages, refreshed AI Swagger summaries, fixed related-relation visibility predicates, hardened related-resource mutations, made BullMQ enqueue fail fast when Redis is unavailable, and added regression coverage.
 
 ## Phase X — deterministic AI capabilities
 

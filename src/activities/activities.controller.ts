@@ -42,8 +42,9 @@ export class ActivitiesController {
     @CurrentUser('id') actorId: string,
     @Param('id') id: string,
     @Body() dto: Partial<CreateActivityDto>,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.activitiesService.update(tenantId, actorId, id, dto);
+    return this.activitiesService.update(tenantId, actorId, id, dto, user);
   }
 
   @Post()
@@ -55,7 +56,7 @@ export class ActivitiesController {
 
   @Delete(':id')
   @Permissions('activities:delete')
-  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.activitiesService.remove(tenantId, actorId, id);
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.activitiesService.remove(tenantId, actorId, id, user);
   }
 }

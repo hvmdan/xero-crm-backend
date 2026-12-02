@@ -17,7 +17,7 @@ Date: 2026-11-28.
 - `migrate` waits for PostgreSQL; `app`/`worker` wait for PostgreSQL, Redis and successful migration completion.
 - Named volumes `pgdata` and `redisdata`; bind mounts for uploads/backups.
 - `DATABASE_URL` for migrate/app/worker is built from `DB_*` with host `postgres`, not the host-local value.
-- No frontend container and no frontend Dockerfile exist; Vite is intended to run on the host.
+- An optional `web` profile builds the frontend Dockerfile from `../crm-frontend`; no Docker runtime test was performed.
 - Redis 7 is the Compose version, satisfying BullMQ's >=6.2 requirement in configuration only.
 
 No production credentials are embedded in Compose.

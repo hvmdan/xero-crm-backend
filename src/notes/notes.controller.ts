@@ -52,7 +52,7 @@ export class NotesController {
 
   @Delete(':id')
   @Permissions('notes:delete')
-  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string) {
-    return this.notesService.remove(tenantId, actorId, id);
+  remove(@TenantId() tenantId: string, @CurrentUser('id') actorId: string, @Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.notesService.remove(tenantId, actorId, id, user);
   }
 }

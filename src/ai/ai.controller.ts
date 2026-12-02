@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsObject, IsOptional, IsString } from 'class-validator';
 import { Permissions } from '@/common/decorators/access.decorator';
-import { CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser, TenantId } from '@/common/decorators/current-user.decorator';
 import { AiService } from './ai.service';
 
 class ConfigureAiDto {
@@ -13,14 +13,14 @@ class ConfigureAiDto {
   @IsOptional() @IsObject() config?: Record<string, unknown>;
 }
 
-@ApiTags('AI Readiness')
+@ApiTags('AI Insights')
 @Controller('ai')
 export class AiController {
   constructor(private readonly aiService: AiService) {}
 
   @Get('status')
   @Permissions('ai:read')
-  @ApiOperation({ summary: 'Report that only AI interfaces exist (no inference implemented)' })
+  @ApiOperation({ summary: 'Report deterministic rule-based AI capabilities and status' })
   status() {
     return this.aiService.status();
   }
@@ -48,8 +48,9 @@ export class AiController {
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
     @Param('leadId') leadId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.aiService.scoreLead(tenantId, actorId, leadId);
+    return this.aiService.scoreLead(tenantId, actorId, leadId, user);
   }
 
   @Post('summarize/:customerId')
@@ -59,8 +60,9 @@ export class AiController {
     @TenantId() tenantId: string,
     @CurrentUser('id') actorId: string,
     @Param('customerId') customerId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.aiService.summarize(tenantId, actorId, customerId);
+    return this.aiService.summarize(tenantId, actorId, customerId, user);
   }
 
   @Post('recommend/:entityType/:entityId')
@@ -71,7 +73,8 @@ export class AiController {
     @CurrentUser('id') actorId: string,
     @Param('entityType') entityType: string,
     @Param('entityId') entityId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.aiService.recommend(tenantId, actorId, entityType, entityId);
+    return this.aiService.recommend(tenantId, actorId, entityType, entityId, user);
   }
 }

@@ -18,7 +18,8 @@ describe('crypto utilities', () => {
   it('rejects tampered ciphertext', () => {
     const key = 'a'.repeat(64);
     const encrypted = encrypt('secret', key);
-    const tampered = encrypted.slice(0, -2) + 'ff';
+    const lastByte = encrypted.slice(-2);
+    const tampered = encrypted.slice(0, -2) + (lastByte === 'ff' ? '00' : 'ff');
     expect(() => decrypt(tampered, key)).toThrow();
   });
 

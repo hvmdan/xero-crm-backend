@@ -1,6 +1,6 @@
 # Name and trademark review — Xero CRM
 
-**Status: EXTERNAL ACTION REQUIRED.** This is a preliminary, non-legal review. It is not legal advice and does not clear the name for public release.
+**Status: EXTERNAL LEGAL ACTION REQUIRED; OWNER HAS ACCEPTED THE RISK.** The project owner decided to keep the "Xero CRM" name and accept the preliminary trademark risk. This is a preliminary, non-legal review; it does not clear the name for public release and is not legal advice.
 
 Search date: 2026-11-28.
 
@@ -43,4 +43,4 @@ Justia trademark search returned HTTP 403 and was not usable. WIPO/EUIPO full re
 
 ## Recommended next step
 
-Obtain trademark/legal clearance or choose a distinct project name before public release. This requires external action by the project owner/legal counsel; it is not resolved by this repository phase. No rename was performed without explicit approval.
+The owner has accepted the risk and chosen to keep the name, so no rename was performed. Legal clearance with counsel remains an external release blocker for anyone publishing the project under this name; no clearance has been obtained in this repository.

@@ -41,7 +41,16 @@ export function relatedVisibilityWhere(
   ownUserField?: string,
 ): Where {
   if (!user || user.visibilityMode !== 'TEAM' || isAdministrator(user.roles)) return {};
-  const or: Where[] = relations.map((name) => ({ [name]: recordVisibilityWhere(user, 'Customer') }));
+  const ownedByRelation: Record<string, 'Customer' | 'Lead' | 'Deal'> = {
+    customer: 'Customer',
+    lead: 'Lead',
+    deal: 'Deal',
+  };
+  const or: Where[] = relations.map((name) => {
+    if (name === 'contact') return { contact: relatedVisibilityWhere(user, ['customer']) };
+    const entity = ownedByRelation[name];
+    return entity ? { [name]: recordVisibilityWhere(user, entity) } : {};
+  });
   if (ownUserField) or.push({ [ownUserField]: user.id });
   return { OR: or };
 }

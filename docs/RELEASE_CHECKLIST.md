@@ -1,61 +1,56 @@
 # Public release checklist
 
-Local preparation only. Do not create a GitHub remote, push, publish or deploy as part of this work. Updated 2026-12-01 (Phase X).
+Local preparation only. Do not create a GitHub remote, push, publish or deploy. Updated 2026-12-02.
 
 ## Blocker status
 
 | Blocker | Status | Evidence |
 |---|---|---|
-| A — Project name / trademark | **OWNER DECISION — KEEP FOR NOW** | `docs/NAME_AND_TRADEMARK_REVIEW.md`; Xero Limited claims the Xero mark for accounting software; owner chose to keep "Xero CRM" for now and accepts the residual trademark risk |
-| B — MIT license ownership | **CONFIRMED** | `docs/LICENSE_OWNERSHIP_REVIEW.md`; owner confirmed `Copyright (c) 2026 hvmdan1`; placeholders replaced in both `LICENSE` files |
-| C — Linux installation | **NOT VERIFIED** | `docs/verification/LINUX_INSTALLATION.md`; no usable Linux shell/distro |
-| D — macOS installation | **NOT VERIFIED** | `docs/verification/MACOS_INSTALLATION.md`; no macOS host |
-| E — Docker runtime | **NOT VERIFIED** | `docs/verification/DOCKER_RUNTIME.md`; Docker CLI absent |
-| F — Redis 6.2+ compatibility | **NOT VERIFIED** | `docs/verification/REDIS_COMPATIBILITY.md`; Redis 5 locally; Redis 7 provisioning failed |
-| G — SMTP | **VERIFIED (local disposable)** | `docs/verification/SMTP_VERIFICATION.md`; 10/10 local SMTP checks passed, no external credentials |
-| H — WhatsApp / Meta | **EXTERNAL ACTION REQUIRED** | `docs/verification/WHATSAPP_META_VERIFICATION.md`; no disposable Meta credentials |
-| Security follow-up | **VERIFIED / documented** | `docs/SECURITY_FOLLOWUP_W1.md`; one exploitable gap fixed, 14/14 regression |
+| A — Project name / trademark | EXTERNAL LEGAL ACTION REQUIRED | `docs/NAME_AND_TRADEMARK_REVIEW.md`; owner accepted the risk and kept the name, but no legal clearance was obtained |
+| B — MIT license ownership | VERIFIED | `LICENSE` now states `Copyright (c) 2026 hvmdan1`; owner confirmation recorded in `docs/LICENSE_OWNERSHIP_REVIEW.md` |
+| C — Linux installation | NOT VERIFIED | `docs/verification/LINUX_INSTALLATION.md`; no usable Linux distribution |
+| D — macOS installation | NOT VERIFIED | `docs/verification/MACOS_INSTALLATION.md`; no macOS host |
+| E — Docker runtime | NOT VERIFIED | `docs/verification/DOCKER_RUNTIME.md`; Docker CLI absent; Compose and frontend image reviewed statically |
+| F — Redis 6.2+ compatibility | NOT VERIFIED | `docs/verification/REDIS_COMPATIBILITY.md`; Redis 5 locally, Redis 7 provisioning failed |
+| G — SMTP | VERIFIED (local disposable) | `docs/verification/SMTP_VERIFICATION.md`; 10/10 local SMTP checks |
+| H — WhatsApp / Meta | EXTERNAL ACTION REQUIRED | `docs/verification/WHATSAPP_META_VERIFICATION.md`; no disposable Meta credentials |
+| Security follow-up | VERIFIED / documented | `docs/SECURITY_FOLLOWUP_W1.md`; visibility, mutation, relation and queue defects fixed with regressions |
 
 ## Repository decisions
 
-- [x] Keep backend and frontend separate; preserve all history; no destructive consolidation.
-- [x] Verify HEAD commits, clean status and absence of remotes before each phase.
-- [x] Confirm copyright holder/year and replace placeholders in both `LICENSE` files (`Copyright (c) 2026 hvmdan1`).
-- [x] Owner decided to keep the "Xero CRM" name for now (residual trademark risk accepted).
-- [ ] If consolidation is later chosen, prepare a history-preserving proposal and get approval.
+- [x] Backend and frontend remain separate; all history preserved; no destructive consolidation.
+- [x] No remotes configured; no push, publish or deploy performed.
+- [x] MIT license and `package.json` license metadata consistent in both repositories.
+- [x] Owner accepted Xero CRM name risk; legal clearance remains external.
 
 ## Hygiene
 
-- [x] Full-history secret scan with `node scripts/secret-scan.mjs .` — 0 suspicious blobs in both repositories.
+- [x] Full-history secret scan: 0 suspicious blobs in both repositories.
 - [ ] Rotate any local `.env` credential that might be reused publicly.
-- [x] `.env`, logs, uploads, backups, dumps, `node_modules`, `dist` and generated artifacts gitignored.
-- [x] `.env.example` files contain placeholders only and cover supported variables.
-- [x] Issue templates direct security reports to private reporting.
-- [ ] Confirm no real customer data exists in fixtures, docs or screenshots.
+- [x] `.env`, logs, uploads, backups, dumps and generated artifacts gitignored.
+- [x] `.env.example` files contain placeholders and documented variables only.
+- [x] Issue/PR templates and private security reporting configured.
+- [ ] Confirm no real customer data in fixtures/docs/screenshots.
 
-## Documentation and verification
+## Verification
 
-- [x] README, architecture, installation, configuration, database, API, authentication, multi-tenancy, permissions, deployment, backup/restore, troubleshooting and release checklist in both repositories.
-- [x] Windows fresh-checkout verification (Phase V): `npm ci`, Prisma generate/migrate, 231 unit tests, 4 E2E tests, frontend typecheck/build, healthy cloned API.
-- [x] Backend unit tests, E2E, build, Prisma validation and fresh audits after Phase W1 changes.
-- [x] Local SMTP verification (10/10).
-- [x] Related-resource visibility regression (14/14).
-- [x] Deterministic AI endpoints (`/ai/score-lead`, `/ai/summarize`, `/ai/recommend`) implemented with rule-based logic and covered by unit tests (43 suites / 242 tests).
-- [x] Backend CI pins npm 11 so the lockfile-backed `npm ci` install passes on GitHub Actions.
+- [x] Backend build, Prisma validation, unit tests, E2E, audit.
+- [x] Frontend Vitest suite, typecheck, production build, audit.
+- [x] Windows fresh-checkout install verification (Phase V).
+- [x] Local SMTP and related-resource visibility regressions.
 - [ ] Linux/macOS fresh-checkout execution.
-- [ ] Docker Compose runtime test.
+- [ ] Docker Compose runtime test and frontend image smoke.
 - [ ] Redis 6.2+ job lifecycle test.
 - [ ] Real Meta provider verification.
 
-## Known limitations to publish
+## Known limitations
 
-1. API keys, scheduled workflows, queue workers and webhook handlers act as tenant-wide system actors.
-2. Related-resource creation paths are now visibility-enforced; system actors remain intentional bypasses.
-3. Analytics remain tenant-wide aggregates.
-4. Docker runtime is not verified.
-5. Redis 6.2+ compatibility is not verified locally.
-6. Real SMTP provider and Meta delivery are not verified; only local SMTP transport behavior was tested.
+1. API keys, scheduled workflows, queue workers and webhook handlers are tenant-wide system actors.
+2. Analytics remain tenant-wide aggregates.
+3. Docker runtime, Redis 6.2+ and real Meta delivery are unverified.
+4. Real SMTP provider delivery is unverified; only local SMTP transport behavior was tested.
+5. Xero name trademark clearance is not a technical task and remains an external legal blocker.
 
 ## Go/no-go
 
-Ownership is confirmed. The owner chose to keep the "Xero CRM" name for now and accepts the residual trademark risk. Do not make the repository public until the unresolved OS/Docker/Redis/provider checks are resolved or explicitly accepted and documented.
+Do not publish until legal/name acceptance is documented by the owner, unresolved OS/Docker/Redis/provider checks are resolved or explicitly accepted, and the final secret scan is repeated on the release commit.

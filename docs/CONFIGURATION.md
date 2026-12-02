@@ -34,6 +34,8 @@ Configuration is read from `.env` by `src/config/configuration.ts` and validated
 
 Every variable above appears in `.env.example`. Values not listed there are not supported by the application.
 
+The AI variables are informational/reserved: `/ai/score-lead`, `/ai/summarize` and `/ai/recommend` always use the local deterministic rule-based provider and make no network calls. `AI_ENABLED`, `AI_PROVIDER`, `AI_API_KEY` and `AI_MODEL` are reported by `/ai/status` for compatibility but do not change behavior; access is controlled by `ai:read`/`ai:write` and record visibility.
+
 ## Secret generation
 
 ```bash

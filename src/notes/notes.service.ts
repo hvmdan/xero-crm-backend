@@ -94,8 +94,8 @@ export class NotesService {
     return note;
   }
 
-  async remove(tenantId: string, actorId: string, id: string) {
-    await this.findOne(tenantId, id);
+  async remove(tenantId: string, actorId: string, id: string, user?: AuthenticatedUser) {
+    await this.findOne(tenantId, id, user);
     await this.prisma.note.delete({ where: { id } });
     await this.audit.record({ tenantId, actorId, action: 'DELETE', entityType: 'Note', entityId: id });
     return { deleted: true };

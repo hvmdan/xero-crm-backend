@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue, JobsOptions } from 'bullmq';
 import IORedis from 'ioredis';
@@ -48,12 +48,19 @@ export class QueueService implements OnApplicationShutdown {
     return this.connection;
   }
 
+  private assertReady(): void {
+    if (this.connection.status !== 'ready') {
+      throw new ServiceUnavailableException('Redis queue is unavailable.');
+    }
+  }
+
   async add<T>(
     queueName: QueueName,
     jobName: string,
     data: T,
     options: JobsOptions = {},
   ): Promise<string> {
+    this.assertReady();
     const job = await this.getQueue(queueName).add(jobName, data as object, {
       ...DEFAULT_JOB_OPTIONS,
       ...options,
@@ -73,6 +80,7 @@ export class QueueService implements OnApplicationShutdown {
   }
 
   async removeJob(queueName: QueueName, jobId: string): Promise<void> {
+    this.assertReady();
     const job = await this.getQueue(queueName).getJob(jobId);
     await job?.remove();
   }

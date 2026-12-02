@@ -4,6 +4,8 @@ import { DealStatus, Prisma, TaskStatus } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AuditService } from '@/audit-logs/audit.service';
 import { encrypt } from '@/common/utils/crypto.util';
+import { AuthenticatedUser } from '@/common/decorators/current-user.decorator';
+import { recordVisibilityWhere, visibleParentWhere } from '@/common/visibility/visibility.util';
 import {
   AiProvider,
   LeadScoringInput,
@@ -149,14 +151,18 @@ export class AiService {
   }
 
   private daysSince(date: Date | null | undefined): number {
-    if (!date) return Number.POSITIVE_INFINITY;
-    return Math.floor((Date.now() - date.getTime()) / 86_400_000);
+    if (!date) return 0;
+    return Math.max(0, Math.floor((Date.now() - date.getTime()) / 86_400_000));
   }
 
-  async scoreLead(tenantId: string, actorId: string, leadId: string) {
+  async scoreLead(tenantId: string, actorId: string, leadId: string, user?: AuthenticatedUser) {
     const startedAt = Date.now();
     const lead = await this.prisma.lead.findFirst({
-      where: { id: leadId, tenantId },
+      where: {
+        id: leadId,
+        tenantId,
+        ...(recordVisibilityWhere(user, 'Lead') as Prisma.LeadWhereInput),
+      },
       include: { _count: { select: { activities: true, notes: true } } },
     });
     if (!lead) {
@@ -193,10 +199,14 @@ export class AiService {
     };
   }
 
-  async summarize(tenantId: string, actorId: string, customerId: string) {
+  async summarize(tenantId: string, actorId: string, customerId: string, user?: AuthenticatedUser) {
     const startedAt = Date.now();
     const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, tenantId },
+      where: {
+        id: customerId,
+        tenantId,
+        ...(recordVisibilityWhere(user, 'Customer') as Prisma.CustomerWhereInput),
+      },
       include: {
         activities: { orderBy: { occurredAt: 'desc' }, take: 20 },
         notes: { orderBy: { createdAt: 'desc' }, take: 10 },
@@ -240,14 +250,14 @@ export class AiService {
     };
   }
 
-  async recommend(tenantId: string, actorId: string, entityType: string, entityId: string) {
+  async recommend(tenantId: string, actorId: string, entityType: string, entityId: string, user?: AuthenticatedUser) {
     const startedAt = Date.now();
     const type = entityType.toLowerCase() as EntityType;
     if (!SUPPORTED_ENTITY_TYPES.includes(type)) {
       throw new BadRequestException(`Unsupported entity type. Use one of: ${SUPPORTED_ENTITY_TYPES.join(', ')}.`);
     }
 
-    const signals = await this.buildSignals(tenantId, type, entityId);
+    const signals = await this.buildSignals(tenantId, type, entityId, user);
     if (!signals) {
       await this.log(tenantId, actorId, 'recommendation', startedAt, 'NOT_FOUND', `${entityType} not found`);
       throw new NotFoundException(`${entityType} not found.`);
@@ -258,10 +268,19 @@ export class AiService {
     return { entityType: type, entityId, recommendations: result.recommendations };
   }
 
-  private async buildSignals(tenantId: string, type: EntityType, entityId: string): Promise<Record<string, unknown> | null> {
+  private async buildSignals(
+    tenantId: string,
+    type: EntityType,
+    entityId: string,
+    user?: AuthenticatedUser,
+  ): Promise<Record<string, unknown> | null> {
     if (type === 'customer') {
       const customer = await this.prisma.customer.findFirst({
-        where: { id: entityId, tenantId },
+        where: {
+          id: entityId,
+          tenantId,
+          ...(visibleParentWhere(user, 'customer') as Prisma.CustomerWhereInput),
+        },
         include: {
           _count: { select: { contacts: true, deals: true } },
           activities: { orderBy: { occurredAt: 'desc' }, take: 1 },
@@ -285,7 +304,9 @@ export class AiService {
     }
 
     if (type === 'lead') {
-      const lead = await this.prisma.lead.findFirst({ where: { id: entityId, tenantId } });
+      const lead = await this.prisma.lead.findFirst({
+        where: { id: entityId, tenantId, ...(visibleParentWhere(user, 'lead') as Prisma.LeadWhereInput) },
+      });
       if (!lead) return null;
       const overdueTaskCount = await this.prisma.task.count({
         where: { tenantId, leadId: entityId, status: { in: [TaskStatus.PENDING, TaskStatus.IN_PROGRESS] }, dueAt: { lt: new Date() } },
@@ -297,12 +318,16 @@ export class AiService {
         score: lead.score,
         converted: Boolean(lead.convertedAt),
         overdueTaskCount,
-        daysSinceLastActivity: this.daysSince(lead.qualifiedAt),
+        daysSinceLastActivity: this.daysSince(lead.updatedAt),
       };
     }
 
     const deal = await this.prisma.deal.findFirst({
-      where: { id: entityId, tenantId },
+      where: {
+        id: entityId,
+        tenantId,
+        ...(visibleParentWhere(user, 'deal') as Prisma.DealWhereInput),
+      },
       include: { activities: { orderBy: { occurredAt: 'desc' }, take: 1 } },
     });
     if (!deal) return null;

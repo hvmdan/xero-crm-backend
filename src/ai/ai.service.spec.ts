@@ -159,6 +159,59 @@ describe('AiService', () => {
     expect(result.summary).toContain('interaction');
   });
 
+  it('applies TEAM record visibility to AI lookups', async () => {
+    const user = {
+      id: 'u1',
+      tenantId: 't1',
+      roles: ['SALES_REP'],
+      teamIds: ['team1'],
+      visibilityMode: 'TEAM',
+    } as never;
+    prisma.lead.findFirst.mockResolvedValue({
+      id: 'l1',
+      tenantId: 't1',
+      email: 'a@b.com',
+      phone: '+1',
+      company: 'Acme',
+      jobTitle: 'CEO',
+      source: 'REFERRAL',
+      status: 'NEW',
+      score: 12,
+      _count: { activities: 3, notes: 1 },
+    });
+    prisma.task.count.mockResolvedValue(0);
+    prisma.aiRequestLog.create.mockResolvedValue({});
+
+    await service.scoreLead('t1', 'u1', 'l1', user);
+
+    expect(prisma.lead.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [{ ownerId: 'u1' }, { teamId: { in: ['team1'] } }, { ownerId: null, teamId: null }],
+        }),
+      }),
+    );
+  });
+
+  it('does not report Infinity for leads without a qualification timestamp', async () => {
+    prisma.lead.findFirst.mockResolvedValue({
+      id: 'l2',
+      tenantId: 't1',
+      email: 'a@b.com',
+      phone: '+1',
+      status: 'NEW',
+      score: 0,
+      convertedAt: null,
+      qualifiedAt: null,
+      updatedAt: new Date(),
+    });
+    prisma.task.count.mockResolvedValue(0);
+    prisma.aiRequestLog.create.mockResolvedValue({});
+
+    const result = await service.recommend('t1', 'u1', 'lead', 'l2');
+    expect(JSON.stringify(result)).not.toContain('Infinity');
+  });
+
   it('rejects an unsupported recommendation entity type', async () => {
     await expect(service.recommend('t1', 'u1', 'invoice', 'x')).rejects.toBeInstanceOf(BadRequestException);
   });

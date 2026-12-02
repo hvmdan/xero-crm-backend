@@ -18,12 +18,11 @@ The placeholder has been replaced per owner confirmation.
 - Application source appears original for this project; dependencies are installed from npm and are not tracked. A line-by-line third-party provenance audit was not performed.
 - No contributorLicense agreement, assignment document, or ownership statement was found in the repositories.
 
-## Uncertainties
+## Residual uncertainties
 
-- The legal owner of the original code has not been verified.
-- Contributions from other people cannot be ruled out solely from Git author metadata.
+- Git author metadata alone still cannot prove that every contribution was owned or licensed by the confirmed holder; the owner has accepted that responsibility.
 - Any adapted third-party snippets would need separate attribution; none were identified in tracked files during this review.
-- The placeholder must not be published as if it were a confirmed legal notice.
+- Third-party dependencies remain subject to their own licenses and are not covered by this MIT grant.
 
 ## Resolution
 
