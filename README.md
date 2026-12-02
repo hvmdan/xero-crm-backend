@@ -5,28 +5,28 @@
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
 [![NestJS 11](https://img.shields.io/badge/NestJS-11-ea2845.svg)](https://nestjs.com)
 
-![Xero CRM — dashboard](docs/screenshots/dashboard.jpg)
+![Xero CRM dashboard](docs/screenshots/dashboard.jpg)
 
-> **Self-hosted, multi-tenant CRM you can run yourself.** Xero CRM is a full-stack customer relationship management application built with a NestJS/Prisma backend and a React/Vite frontend. It covers the core workflows of a small or medium-sized sales team — customers and contacts, leads, pipelines and deals, tasks and activities, calendar views, notifications, email and WhatsApp history, files, custom fields, reports and role-based access control.
+Xero CRM is a full-stack, multi-tenant CRM you host yourself. The backend is NestJS and Prisma, the frontend is React and Vite, and together they cover the day-to-day work of a small sales team: customers and contacts, leads, pipelines and deals, tasks and activities, a calendar, notifications, email and WhatsApp history, files, custom fields, reports and role-based access.
 
 > **Name and trademark:** "Xero CRM" is a working project name. Trademark clearance is required before any public release. This project is independent and is not affiliated with, endorsed by, or connected to Xero Limited or any other software company. Do not use another company's logo or visual identity.
 
-This repository contains the **backend**. The frontend lives in a separate sibling repository (`../crm-frontend`). Both repositories must be cloned side by side for local development.
+This repository holds the backend. The frontend lives in a sibling repository (`../crm-frontend`), and both should be cloned side by side for local development.
 
 ## Capabilities
 
-- JWT access/refresh sessions, TOTP 2FA, recovery codes, email verification and password reset.
+- JWT access and refresh sessions, TOTP 2FA, recovery codes, email verification and password reset.
 - Multi-tenant data isolation on every tenant-scoped table, with optional owner/team record visibility.
-- Customers, contacts, leads, scoring and conversion into customers/deals, pipelines with stage history and Kanban board.
+- Customers and contacts, lead scoring and conversion into customers and deals, and pipelines with stage history and a Kanban board.
 - Tasks with BullMQ reminders, activities, notes and a combined customer communication timeline.
-- In-app, email and WhatsApp notifications; email templates; signed webhooks; integrations and scoped API keys.
+- In-app, email and WhatsApp notifications, email templates, signed webhooks, integrations and scoped API keys.
 - Custom fields on five entity types, tags, analytics, CSV/XLSX/PDF reports and audit logs.
-- Background job worker, Redis cache/queues, PostgreSQL persistence and disposable backup/restore tooling.
-- Liveness/readiness health probes, Prometheus metrics and per-request correlation ids for production monitoring.
+- A background job worker, Redis cache and queues, PostgreSQL persistence, and backup/restore tooling.
+- Liveness and readiness health probes, Prometheus metrics and per-request correlation ids.
 
 ## Screenshots
 
-Screenshots are captured from the running application (the local Docker Compose stack), using the seeded demo data — not real customer records.
+These are taken from a local run of the app against the seeded demo data. No real customer records are shown.
 
 <table>
   <tr>
@@ -42,16 +42,6 @@ Screenshots are captured from the running application (the local Docker Compose 
     <td width="50%"></td>
   </tr>
 </table>
-
-## Why self-hosted
-
-| | Xero CRM (self-hosted) | Typical hosted CRM |
-|---|---|---|
-| Where your data lives | Your own PostgreSQL database | Vendor's cloud |
-| Pricing model | None — MIT-licensed source | Per-seat subscription |
-| Source code | Fully open, auditable | Closed |
-| Customization | Fork, extend, self-deploy | Limited to vendor config |
-| Multi-tenancy | Built in (tenant-scoped tables) | Vendor-managed |
 
 ## Stack
 
@@ -77,10 +67,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries and [docs
 
 - Node.js **20 or newer** and npm **10 or newer** (`engines` is enforced by npm).
 - PostgreSQL 16 or newer.
-- Redis **6.2 or newer** (BullMQ requirement; Redis 5 is unsupported and emits a warning).
+- Redis **6.2 or newer** (a BullMQ requirement; Redis 5 is unsupported and emits a warning).
 - Git.
 
-Docker is optional. `docker compose up` starts PostgreSQL, Redis, migrations, the API and the worker; `docker compose --profile web up` additionally builds and serves the frontend SPA on port 8080. The Compose stack, including the `web` profile, has been run and verified locally on Windows.
+Docker is optional. `docker compose up` starts PostgreSQL, Redis, migrations, the API and the worker. `docker compose --profile web up` also builds and serves the frontend on port 8080. The Compose stack, including the web profile, was run and verified locally on Windows.
 
 ## Quick start (native)
 
@@ -114,7 +104,7 @@ Full cross-platform instructions: [docs/INSTALLATION.md](docs/INSTALLATION.md). 
 
 ## Initial administrator
 
-Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `.env` before running `npm run prisma:seed`. The seed prints the email only, never the password. Re-running the seed resets the password, so do not run it again against a database you want to keep. The built-in `admin@demo.local` / `Admin123!` defaults are local-development conveniences and must not be used outside an isolated local environment.
+Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `.env` before running `npm run prisma:seed`. The seed prints the email only, never the password. Re-running the seed resets the password, so do not run it again against a database you want to keep. The built-in `admin@demo.local` / `Admin123!` defaults are local-development conveniences and should not be used outside an isolated local environment.
 
 ## Tests
 
@@ -127,15 +117,15 @@ RUN_E2E=true npm run test:e2e   # needs live PostgreSQL + Redis
 
 In PowerShell use `$env:RUN_E2E='true'; npm run test:e2e`. Live smoke scripts in `scripts/` use disposable local data only; see [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
-CI (`.github/workflows/ci.yml`) runs on every push/PR against live `postgres:16` and `redis:7` service containers: build, Prisma validation, unit tests, `prisma migrate deploy` and the E2E suite. So the schema, migrations and a real Postgres/Redis round-trip are verified on each change.
+CI (`.github/workflows/ci.yml`) runs on every push and pull request against live `postgres:16` and `redis:7` service containers: build, Prisma validation, unit tests, `prisma migrate deploy` and the E2E suite. That means the schema, migrations and a real Postgres/Redis round-trip are checked on every change.
 
 ## Health, metrics and logging
 
-- `GET /api/v1/health/live` — liveness probe; does not check dependencies.
-- `GET /api/v1/health` — readiness probe; returns `503` when PostgreSQL or Redis is unavailable.
-- `GET /api/v1/metrics` — Prometheus text exposition (request counters/histograms, BullMQ queue depth/failures, process metrics). Excluded from Swagger; expose it only to your monitoring system. Set `METRICS_ENABLED=false` to disable.
-- Every response carries an `x-request-id` header (an inbound value is honoured) and each request is logged as `METHOD path status duration rid=<id>` for log correlation. An inbound W3C `traceparent` is honoured and reflected as `x-trace-id`.
-- Structured logging: JSON lines in production (default), human-readable text in development. Override with `LOG_FORMAT=json|text`.
+- `GET /api/v1/health/live`: liveness probe; does not check dependencies.
+- `GET /api/v1/health`: readiness probe; returns `503` when PostgreSQL or Redis is unavailable.
+- `GET /api/v1/metrics`: Prometheus text exposition (request counters and histograms, BullMQ queue depth and failures, process metrics). Excluded from Swagger; expose it only to your monitoring system. Set `METRICS_ENABLED=false` to disable.
+- Every response carries an `x-request-id` header (an inbound value is honoured), and each request is logged as `METHOD path status duration rid=<id>` for log correlation. An inbound W3C `traceparent` is honoured and reflected as `x-trace-id`.
+- Structured logging: JSON lines in production (the default), human-readable text in development. Override with `LOG_FORMAT=json|text`.
 
 Swagger UI at `/api/docs` is enabled in development and disabled in production unless `ENABLE_SWAGGER=true`. See [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) for scrape configuration, the full metric list and alerting guidance.
 
