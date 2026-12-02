@@ -1,6 +1,8 @@
 # ---------- deps ----------
 FROM node:20-alpine AS deps
 RUN apk add --no-cache openssl libc6-compat
+# npm 11 is required: the lockfile-backed install fails under npm 10 (EUSAGE / out-of-sync lockfile).
+RUN npm install -g npm@11
 WORKDIR /app
 COPY package*.json ./
 COPY prisma ./prisma
