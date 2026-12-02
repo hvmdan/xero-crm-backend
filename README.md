@@ -49,7 +49,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries and [docs
 - Redis **6.2 or newer** (BullMQ requirement; Redis 5 is unsupported and emits a warning).
 - Git.
 
-Docker is optional; the Compose file starts PostgreSQL, Redis, migration, API and worker. No frontend container is provided; run Vite locally.
+Docker is optional. `docker compose up` starts PostgreSQL, Redis, migrations, the API and the worker; `docker compose --profile web up` additionally builds and serves the frontend SPA on port 8080. The Compose stack, including the `web` profile, has been run and verified locally on Windows.
 
 ## Quick start (native)
 
@@ -129,7 +129,6 @@ Swagger UI at `/api/docs` is enabled in development and disabled in production u
 
 ## Known limitations
 
-- Docker Compose runtime was not verified in the development environment; Compose syntax and static checks were reviewed, not executed.
 - Redis 6.2+ compatibility is exercised in CI against `redis:7`, but was not verified on the original development host (local Redis was 5).
 - Real SMTP and Meta/WhatsApp delivery were not tested; no provider credentials were available.
 - API keys, scheduled workflows, queue workers and webhook handlers act as tenant-wide system actors.
