@@ -7,6 +7,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { QueueModule } from './queue/queue.module';
 import { CommonModule } from './common/common.module';
+import { ObservabilityModule } from './common/observability/observability.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
@@ -59,6 +60,7 @@ import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storag
     RedisModule,
     QueueModule,
     CommonModule,
+    ObservabilityModule,
     AuditLogsModule,
     EmailModule,
     HealthModule,

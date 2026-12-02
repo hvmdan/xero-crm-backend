@@ -5,7 +5,9 @@ import { NestFactory } from '@nestjs/core';
 import { Job, Worker } from 'bullmq';
 import { AppModule } from './app.module';
 import { validateEnvironment } from './config/env.validation';
+import { isJsonLogging } from './config/configuration';
 import { registerShutdownSignals } from './common/utils/shutdown';
+import { JsonLoggerService } from './common/observability/json-logger.service';
 import { QueueService } from './queue/queue.service';
 import { JOBS, QUEUES } from './queue/queue.constants';
 import { EmailService } from './email/email.service';
@@ -18,9 +20,14 @@ import { ReportsService } from './reports/reports.service';
 async function bootstrapWorker(): Promise<void> {
   validateEnvironment();
   const logger = new Logger('Worker');
+  const jsonLogs = isJsonLogging();
   const app = await NestFactory.createApplicationContext(AppModule, {
-    logger: ['error', 'warn', 'log'],
+    bufferLogs: jsonLogs,
+    logger: jsonLogs ? false : ['error', 'warn', 'log'],
   });
+  if (jsonLogs) {
+    app.useLogger(new JsonLoggerService());
+  }
   const config = app.get(ConfigService);
   const queueService = app.get(QueueService);
   const connection = queueService.getConnection();

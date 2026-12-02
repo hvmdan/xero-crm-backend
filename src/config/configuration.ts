@@ -1,16 +1,29 @@
 import { isProductionEnvironment } from './env.validation';
 
+/**
+ * Structured JSON logging is the production default; set LOG_FORMAT=text to opt out.
+ */
+export function isJsonLogging(): boolean {
+  return (process.env.LOG_FORMAT ?? (isProductionEnvironment() ? 'json' : 'text')) === 'json';
+}
+
 export default () => {
   const isProd = isProductionEnvironment();
   return {
     app: {
-      name: process.env.APP_NAME ?? 'Enterprise CRM',
+      name: process.env.APP_NAME ?? 'Xero CRM',
       env: process.env.NODE_ENV ?? 'development',
       port: parseInt(process.env.PORT ?? '3000', 10),
       apiPrefix: process.env.API_PREFIX ?? 'api/v1',
       frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:4200',
       // Explicit proxy trust; never inferred from forwarded headers.
       trustProxy: process.env.TRUST_PROXY ?? 'false',
+      // Swagger UI is disabled by default in production (opt in with ENABLE_SWAGGER=true).
+      swaggerEnabled: (process.env.ENABLE_SWAGGER ?? (isProd ? 'false' : 'true')) === 'true',
+      // Prometheus scrape endpoint at GET /api/v1/metrics.
+      metricsEnabled: (process.env.METRICS_ENABLED ?? 'true') === 'true',
+      // Structured logging format: 'json' (production default) or 'text'.
+      logFormat: process.env.LOG_FORMAT ?? (isProd ? 'json' : 'text'),
     },
     auth: {
       // Development-only fallbacks. validateEnvironment() rejects these in production.

@@ -8,7 +8,39 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     env:
+      NODE_ENV: test
       DATABASE_URL: postgresql://crm:crm_password@localhost:5432/crm?schema=public
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      JWT_ACCESS_SECRET: ci-access-secret-at-least-32-characters-long
+      JWT_REFRESH_SECRET: ci-refresh-secret-at-least-32-characters-long
+      WEBHOOK_SIGNING_SECRET: ci-webhook-signing-secret-at-least-32-chars
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      MAIL_DRIVER: json
+      FRONTEND_URL: http://localhost:5173
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: crm
+          POSTGRES_PASSWORD: crm_password
+          POSTGRES_DB: crm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crm -d crm"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -23,6 +55,12 @@ jobs:
       - run: npx prisma validate
       - run: npm run build
       - run: npm test -- --runInBand
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+      - name: End-to-end tests (live PostgreSQL + Redis)
+        env:
+          RUN_E2E: "true"
+        run: npm run test:e2e
       # Informational: fail only on new high/critical advisories without blocking the build.
       - run: npm audit --audit-level=high
         continue-on-error: true

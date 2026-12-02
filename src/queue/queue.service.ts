@@ -85,6 +85,42 @@ export class QueueService implements OnApplicationShutdown {
     await job?.remove();
   }
 
+  /**
+   * Best-effort snapshot of job counts per queue for the metrics endpoint.
+   * Returns an empty object when Redis is not ready and never throws, so a
+   * scrape can proceed even when the queue backend is degraded.
+   */
+  async getQueueStats(): Promise<Record<string, Record<string, number>>> {
+    if (this.connection.status !== 'ready') return {};
+    const stats: Record<string, Record<string, number>> = {};
+    await Promise.all(
+      [...this.queues.entries()].map(async ([name, queue]) => {
+        try {
+          stats[name] = (await this.withTimeout(
+            queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed', 'paused'),
+            2000,
+          )) as Record<string, number>;
+        } catch (error) {
+          this.logger.debug(`Queue stats unavailable for ${name}: ${(error as Error).message}`);
+        }
+      }),
+    );
+    return stats;
+  }
+
+  private async withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+    let timer: NodeJS.Timeout;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timed out')), ms);
+      timer.unref();
+    });
+    try {
+      return await Promise.race([promise, timeout]);
+    } finally {
+      clearTimeout(timer!);
+    }
+  }
+
   async onApplicationShutdown(): Promise<void> {
     await Promise.all([...this.queues.values()].map((queue) => queue.close()));
     await this.connection.quit().catch(() => undefined);

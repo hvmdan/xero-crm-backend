@@ -4,6 +4,16 @@ All notable changes to Xero CRM are documented here. This file uses an "Unreleas
 
 ## Unreleased
 
+### Enterprise hardening (2026-12-03)
+
+- CI now runs against live `postgres:16` and `redis:7` service containers on every push/PR: build, Prisma validation, unit tests, `prisma migrate deploy` and the E2E suite.
+- Added Prometheus metrics (`GET /api/v1/metrics`), per-request `x-request-id` correlation and structured access logging.
+- Swagger UI is disabled by default in production (opt in with `ENABLE_SWAGGER=true`); added `METRICS_ENABLED`; production config validation now rejects `WEBHOOK_ALLOW_PRIVATE_HOSTS=true`.
+- Refreshed deployment, release-checklist and README documentation; aligned the default app name to "Xero CRM".
+- Added a `v*`-tagged release workflow (`release.yml`) that builds and publishes a GitHub Release, plus `docs/RELEASING.md` describing the versioning and tag strategy.
+- Added structured JSON logging for the API and worker (`LOG_FORMAT=json`, the production default), BullMQ queue depth/failure gauges on `/api/v1/metrics`, and W3C `traceparent` correlation (`x-trace-id`); documented in `docs/OBSERVABILITY.md`.
+- Added README badges and a documentation index.
+
 ### Prepared for open-source release
 
 - Added MIT license (Copyright (c) 2026 hvmdan1), `.env.example` templates, architecture/installation/configuration/database/API/authentication/multi-tenancy/permissions/deployment/backup/troubleshooting documentation, contribution standards, code of conduct, security policy, issue/PR templates and changelog.

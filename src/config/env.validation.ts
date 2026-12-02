@@ -104,4 +104,7 @@ export function validateEnvironment(): void {
   if ((process.env.DATABASE_URL ?? '').includes('crm_password')) {
     throw new Error('DATABASE_URL must not use the development database password in production.');
   }
+  if ((process.env.WEBHOOK_ALLOW_PRIVATE_HOSTS ?? '').trim().toLowerCase() === 'true') {
+    throw new Error('WEBHOOK_ALLOW_PRIVATE_HOSTS must not be enabled in production (SSRF risk).');
+  }
 }

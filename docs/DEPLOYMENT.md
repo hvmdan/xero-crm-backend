@@ -1,6 +1,6 @@
 # Deployment
 
-This project is prepared for local and developer use. It is **not** production-ready.
+This project ships production-oriented tooling: `docker-compose.yml`, liveness/readiness health probes, Prometheus metrics, fail-fast production configuration validation and a CI pipeline that applies migrations and runs E2E tests against live PostgreSQL and Redis. Runtime verification on a Docker/Linux host has **not** been performed in the original development environment; see "Verification status" and "Remaining blockers" below before a go/no-go decision.
 
 ## Docker Compose
 
@@ -26,14 +26,28 @@ Compose reads `.env`; `DATABASE_URL` for migrate/app/worker is rebuilt from `DB_
 
 BullMQ requires Redis **6.2 or newer**. Compose uses `redis:7-alpine`. Redis 5 is not supported and only emitted a compatibility warning during local testing.
 
-## Runtime verification status
+## Monitoring and observability
 
-Docker runtime was **not available** in the preparation environment. Compose syntax and static configuration checks were reviewed, but no container was started. Do not treat this as a passing Docker deployment test.
+The API exposes operational endpoints and per-request correlation out of the box:
 
-## Remaining production blockers
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/health/live` | Liveness probe (process only; no dependency checks) — use for Docker/k8s `livenessProbe` |
+| `GET /api/v1/health` | Readiness probe (`200` when PostgreSQL and Redis are up, `503` otherwise) — use for `readinessProbe` |
+| `GET /api/v1/metrics` | Prometheus text exposition: `http_requests_total`, `http_request_duration_seconds` (histogram), `process_uptime_seconds`, `process_resident_memory_bytes` |
 
-- Docker runtime and Redis 6.2+ verification.
+Every response carries an `x-request-id` header (an inbound `x-request-id` is honoured) and each request is access-logged as `METHOD path status duration rid=<id>`, so application logs, proxy logs and traces can be correlated. The `/metrics` endpoint is public and excluded from Swagger: restrict it at the reverse proxy, network policy or service mesh so only the monitoring system can reach it, or set `METRICS_ENABLED=false` to disable it entirely.
+
+Recommended production configuration: `THROTTLE_STORAGE=redis` (shared rate limiting across replicas), an explicit `TRUST_PROXY` value when behind a load balancer, `ENABLE_SWAGGER=false` (the default in production) and `METRICS_ENABLED=true` with network-restricted access.
+
+## Verification status
+
+Docker runtime was **not available** in the original preparation environment, so no container was started there. Since then, CI (`.github/workflows/ci.yml`) runs on every push against real `postgres:16` and `redis:7` service containers, applying `prisma migrate deploy` and running the E2E suite — this verifies the schema, migrations and a live Postgres/Redis round-trip. Starting the full Compose stack and running it on a Linux host should still be re-confirmed on the target environment.
+
+## Remaining blockers
+
+- Docker Compose stack startup on the target Linux host (CI covers DB/Redis/migrations/E2E, not the full Compose topology).
 - Real SMTP and Meta provider delivery testing with disposable accounts.
 - System-actor visibility policy and related-resource creation path hardening.
 - Xero CRM name/trademark clearance.
-- Backup schedule operational validation and a defined release pipeline.
+- Operational backup/restore scheduling drill in the target environment.
